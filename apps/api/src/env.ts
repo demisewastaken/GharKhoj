@@ -17,8 +17,6 @@ const EnvSchema = z.object({
   WHATSAPP_ACCESS_TOKEN: z.string().optional().default(''),
   WHATSAPP_PHONE_NUMBER_ID: z.string().optional().default(''),
   WHATSAPP_OTP_TEMPLATE: z.string().min(1).default('authentication'),
-  DEMO_REVIEWER_PHONE: z.string().optional().default(''),
-  DEMO_REVIEWER_OTP: z.string().optional().default(''),
   UPLOAD_DIR: z.string().min(1).default('uploads'),
   S3_BUCKET: z.string().optional().default(''),
   S3_ENDPOINT: z.string().optional().default(''),

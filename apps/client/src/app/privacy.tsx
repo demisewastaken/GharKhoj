@@ -1,10 +1,15 @@
 import { useRouter } from 'expo-router';
-import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function PrivacyPolicyScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isMobile = width < 768;
+
+  const webTopPad = Platform.OS === 'web' ? (isMobile ? 'pt-20' : 'pt-24') : 'pt-6';
+  const webBottomPad = Platform.OS === 'web' && isMobile ? 'pb-28' : 'pb-12';
 
   return (
     <View
@@ -12,13 +17,11 @@ export default function PrivacyPolicyScreen() {
       style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
       <ScrollView
         className="flex-1"
-        contentContainerClassName={`items-center px-4 pb-12 ${
-          Platform.OS === 'web' ? 'pt-24' : 'pt-6'
-        }`}>
-        <View className="w-full max-w-3xl gap-5 rounded-2xl border border-[#EADDDD] bg-white p-6 shadow-sm sm:p-8">
+        contentContainerClassName={`items-center px-3.5 sm:px-4 ${webTopPad} ${webBottomPad}`}>
+        <View className="w-full max-w-3xl gap-5 rounded-2xl border border-[#EADDDD] bg-white p-5 shadow-sm sm:p-8">
           <Pressable
             onPress={() => router.back()}
-            className="self-start rounded-xl border border-[#EADDDD] bg-[#FAF6F6] px-4 py-2">
+            className="min-h-[44px] self-start justify-center rounded-xl border border-[#EADDDD] bg-[#FAF6F6] px-4 py-2">
             <Text className="text-xs font-semibold text-[#242424]">← Back</Text>
           </Pressable>
 
@@ -26,7 +29,7 @@ export default function PrivacyPolicyScreen() {
             <Text className="text-xs font-bold tracking-widest text-[#A71930]">
               GHARKHOJ · FIND YOUR PLACE. FIND YOUR HOME.
             </Text>
-            <Text className="text-2xl font-extrabold text-[#242424]">
+            <Text className="text-xl font-extrabold text-[#242424] sm:text-2xl">
               Privacy Policy &amp; Data Safety
             </Text>
             <Text className="text-xs text-[#5C5454]">Effective Date: December 6, 2026</Text>

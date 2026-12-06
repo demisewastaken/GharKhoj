@@ -1,6 +1,15 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Image, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import {
+  Image,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PriceSignalBadge } from '@/components/price-signal-badge';
@@ -20,6 +29,9 @@ import { formatPaisaToNpr } from '@/lib/money';
 export default function ListingDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isMobile = width < 768;
+
   const params = useLocalSearchParams<{ id?: string; campus?: CampusId }>();
   const { token } = useAuth();
 
@@ -94,7 +106,7 @@ export default function ListingDetailScreen() {
         <Text className="text-base font-semibold text-[#242424]">Listing not found</Text>
         <Pressable
           onPress={() => router.back()}
-          className="rounded-xl bg-[#A71930] px-5 py-2.5">
+          className="min-h-[44px] items-center justify-center rounded-xl bg-[#A71930] px-5 py-2.5">
           <Text className="text-sm font-semibold text-white">Go Back</Text>
         </Pressable>
       </View>
@@ -102,23 +114,27 @@ export default function ListingDetailScreen() {
   }
 
   const { source: imageSource } = getListingImageSource(listing);
+  const webTopPad = Platform.OS === 'web' ? (isMobile ? 'pt-20' : 'pt-24') : 'pt-4';
+  const webBottomPad = Platform.OS === 'web' && isMobile ? 'pb-48' : 'pb-36';
 
   return (
     <View className="flex-1 bg-[#FAF6F6]" style={{ paddingTop: insets.top }}>
       <ScrollView
         className="flex-1"
-        contentContainerClassName={`items-center px-4 pb-36 ${
-          Platform.OS === 'web' ? 'pt-24' : 'pt-4'
-        }`}>
-        <View className="w-full max-w-3xl gap-5">
+        contentContainerClassName={`items-center px-3.5 sm:px-4 ${webTopPad} ${webBottomPad}`}>
+        <View className="w-full max-w-3xl gap-4 sm:gap-5">
           <Pressable
             onPress={() => router.back()}
-            className="self-start rounded-xl border border-[#EADDDD] bg-white px-4 py-2 shadow-sm">
+            className="min-h-[44px] self-start justify-center rounded-xl border border-[#EADDDD] bg-white px-4 py-2 shadow-sm">
             <Text className="text-xs font-semibold text-[#242424]">← Back to Listings</Text>
           </Pressable>
 
           <View className="overflow-hidden rounded-2xl border border-[#EADDDD] bg-white shadow-sm">
-            <Image source={imageSource} className="h-72 w-full bg-[#FAF6F6]" resizeMode="cover" />
+            <Image
+              source={imageSource}
+              className={isMobile ? 'h-56 w-full bg-[#FAF6F6]' : 'h-72 w-full bg-[#FAF6F6]'}
+              resizeMode="cover"
+            />
             <View className="border-t border-[#F3D0D5] bg-[#FCEBED] px-4 py-2.5">
               <Text className="text-xs font-bold uppercase tracking-wide text-[#A71930]">
                 ✓ Live Camera &amp; GPS Verified ({listing.latitude.toFixed(5)},{' '}
@@ -127,7 +143,7 @@ export default function ListingDetailScreen() {
             </View>
           </View>
 
-          <View className="gap-4 rounded-2xl border border-[#EADDDD] bg-white p-6 shadow-sm">
+          <View className="gap-4 rounded-2xl border border-[#EADDDD] bg-white p-5 shadow-sm sm:p-6">
             <View className="flex-row flex-wrap items-center gap-2">
               <View className="rounded-full bg-[#FCEBED] px-3 py-1">
                 <Text className="text-xs font-semibold text-[#A71930]">
@@ -137,10 +153,10 @@ export default function ListingDetailScreen() {
               <PriceSignalBadge signal={listing.priceSignal} />
             </View>
 
-            <Text className="text-2xl font-bold text-[#242424]">{listing.title}</Text>
+            <Text className="text-xl font-bold text-[#242424] sm:text-2xl">{listing.title}</Text>
 
             <View className="gap-1">
-              <Text className="text-base font-semibold text-[#5C5454]">
+              <Text className="text-sm font-semibold text-[#5C5454] sm:text-base">
                 {listing.municipality} · {listing.toleLandmark}
               </Text>
               {listing.estimatedWalkMinutes !== null && campusLabel && (
@@ -171,15 +187,16 @@ export default function ListingDetailScreen() {
         </View>
       </ScrollView>
 
-      {/* Sticky Bottom Call Owner Bar */}
+      {/* Sticky Bottom Call Owner Bar (positioned above mobile bottom tab bar on web) */}
       <View
         style={{
-          paddingBottom: Math.max(insets.bottom, 14),
+          bottom: Platform.OS === 'web' && isMobile ? 62 : 0,
+          paddingBottom: Platform.OS === 'web' && isMobile ? 12 : Math.max(insets.bottom, 14),
           backgroundColor: 'rgba(255, 255, 255, 0.96)',
         }}
-        className="absolute bottom-0 left-0 right-0 items-center border-t border-[#EADDDD] px-4 pt-3.5">
-        <View className="w-full max-w-3xl flex-row items-center justify-between gap-4">
-          <View>
+        className="fixed left-0 right-0 z-20 items-center border-t border-[#EADDDD] px-4 pt-3">
+        <View className="w-full max-w-3xl flex-row items-center justify-between gap-3">
+          <View className="min-w-0 flex-1">
             <Text className="text-xs text-[#5C5454]">Owner Phone</Text>
             <Text className="text-base font-bold text-[#242424]">{listing.maskedPhone}</Text>
             {error && <Text className="text-xs font-medium text-[#D64550]">{error}</Text>}
@@ -188,7 +205,9 @@ export default function ListingDetailScreen() {
           <Pressable
             disabled={calling}
             onPress={() => void handleCallOwner()}
-            className={`rounded-xl px-6 py-3 ${calling ? 'bg-[#881326]' : 'bg-[#A71930]'}`}>
+            className={`min-h-[44px] items-center justify-center rounded-xl px-5 py-3 ${
+              calling ? 'bg-[#881326]' : 'bg-[#A71930]'
+            }`}>
             <Text className="text-sm font-bold text-white">
               {calling ? 'Dialing...' : token ? 'Call Owner' : 'Verify to Call'}
             </Text>

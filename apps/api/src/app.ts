@@ -100,8 +100,6 @@ export async function buildApp(env: AppEnv, options: BuildAppOptions = {}): Prom
       otpService,
       storage,
       jwtSecret: env.JWT_SECRET,
-      demoReviewerPhone: env.DEMO_REVIEWER_PHONE,
-      demoReviewerOtp: env.DEMO_REVIEWER_OTP,
       otpRateLimiter: options.otpRateLimiter,
     }),
     { prefix: '/api/v1' },

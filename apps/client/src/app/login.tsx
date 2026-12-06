@@ -1,6 +1,15 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import {
+  Alert,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BrandLogoPlaceholder } from '@/components/brand-logo-placeholder';
@@ -23,6 +32,9 @@ function normalizeNepaliPhone(raw: string): string {
 export default function LoginScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isMobile = width < 768;
+
   const { user, requestOtp, verifyOtp, logout, deleteAccount } = useAuth();
 
   const [phoneInput, setPhoneInput] = useState('+97798');
@@ -109,6 +121,9 @@ export default function LoginScreen() {
     );
   }
 
+  const webTopPad = Platform.OS === 'web' ? (isMobile ? 'pt-20' : 'pt-24') : 'pt-6';
+  const webBottomPad = Platform.OS === 'web' && isMobile ? 'pb-28' : 'pb-12';
+
   if (user) {
     return (
       <View
@@ -116,10 +131,8 @@ export default function LoginScreen() {
         style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
         <ScrollView
           className="flex-1"
-          contentContainerClassName={`items-center px-4 pb-12 ${
-            Platform.OS === 'web' ? 'pt-24' : 'pt-6'
-          }`}>
-          <View className="w-full max-w-md gap-5 rounded-2xl border border-[#EADDDD] bg-white p-6 shadow-sm">
+          contentContainerClassName={`items-center px-3.5 sm:px-4 ${webTopPad} ${webBottomPad}`}>
+          <View className="w-full max-w-md gap-5 rounded-2xl border border-[#EADDDD] bg-white p-5 shadow-sm sm:p-6">
             <View className="gap-1.5">
               <View className="self-start rounded-full bg-[#FCEBED] px-3 py-1">
                 <Text className="text-[11px] font-bold uppercase tracking-wide text-[#A71930]">
@@ -135,19 +148,19 @@ export default function LoginScreen() {
             <View className="flex-row gap-3">
               <Pressable
                 onPress={() => router.push('/capture')}
-                className="flex-1 items-center rounded-xl bg-[#A71930] py-3">
+                className="min-h-[44px] flex-1 items-center justify-center rounded-xl bg-[#A71930] py-3">
                 <Text className="text-sm font-semibold text-white">Post Room</Text>
               </Pressable>
               <Pressable
                 onPress={() => router.push('/my-listings')}
-                className="flex-1 items-center rounded-xl border border-[#EADDDD] bg-white py-3">
+                className="min-h-[44px] flex-1 items-center justify-center rounded-xl border border-[#EADDDD] bg-white py-3">
                 <Text className="text-sm font-semibold text-[#242424]">My Listings</Text>
               </Pressable>
             </View>
 
             <Pressable
               onPress={() => void logout()}
-              className="items-center rounded-xl border border-[#EADDDD] bg-[#FAF6F6] py-3">
+              className="min-h-[44px] items-center justify-center rounded-xl border border-[#EADDDD] bg-[#FAF6F6] py-3">
               <Text className="text-sm font-semibold text-[#242424]">Sign Out</Text>
             </Pressable>
 
@@ -161,13 +174,13 @@ export default function LoginScreen() {
                   <View className="flex-row justify-end gap-2">
                     <Pressable
                       onPress={() => setConfirmingDelete(false)}
-                      className="rounded-lg border border-[#EADDDD] bg-white px-3 py-1.5">
+                      className="min-h-[44px] justify-center rounded-lg border border-[#EADDDD] bg-white px-3.5 py-2">
                       <Text className="text-xs font-semibold text-[#242424]">Cancel</Text>
                     </Pressable>
                     <Pressable
                       disabled={busy}
                       onPress={() => void executeDeleteAccount()}
-                      className="rounded-lg bg-[#A71930] px-3 py-1.5">
+                      className="min-h-[44px] justify-center rounded-lg bg-[#A71930] px-3.5 py-2">
                       <Text className="text-xs font-semibold text-white">
                         {busy ? 'Deleting...' : 'Confirm Delete'}
                       </Text>
@@ -178,7 +191,7 @@ export default function LoginScreen() {
                 <Pressable
                   disabled={busy}
                   onPress={handleDeletePress}
-                  className="items-center rounded-xl border border-[#F3D0D5] bg-white py-3">
+                  className="min-h-[44px] items-center justify-center rounded-xl border border-[#F3D0D5] bg-white py-3">
                   <Text className="text-sm font-semibold text-[#A71930]">
                     Delete Account &amp; Data
                   </Text>
@@ -188,7 +201,9 @@ export default function LoginScreen() {
 
             {error && <Text className="text-sm font-medium text-[#D64550]">{error}</Text>}
 
-            <Pressable onPress={() => router.push('/privacy')} className="items-center pt-1">
+            <Pressable
+              onPress={() => router.push('/privacy')}
+              className="min-h-[44px] items-center justify-center pt-1">
               <Text className="text-xs font-medium text-[#5C5454] underline">
                 Privacy Policy &amp; Data Safety
               </Text>
@@ -207,10 +222,8 @@ export default function LoginScreen() {
       style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
       <ScrollView
         className="flex-1"
-        contentContainerClassName={`items-center px-4 pb-12 ${
-          Platform.OS === 'web' ? 'pt-24' : 'pt-6'
-        }`}>
-        <View className="w-full max-w-md gap-5 rounded-2xl border border-[#EADDDD] bg-white p-6 shadow-sm sm:p-7">
+        contentContainerClassName={`items-center px-3.5 sm:px-4 ${webTopPad} ${webBottomPad}`}>
+        <View className="w-full max-w-md gap-5 rounded-2xl border border-[#EADDDD] bg-white p-5 shadow-sm sm:p-7">
           <View className="gap-1.5">
             <BrandLogoPlaceholder size="md" />
             <Text className="mt-1 text-[11px] font-bold tracking-widest text-[#A71930]">
@@ -232,7 +245,8 @@ export default function LoginScreen() {
               keyboardType="phone-pad"
               placeholder="+97798XXXXXXXX"
               placeholderTextColor="#8E8484"
-              className="rounded-xl border border-[#EADDDD] bg-[#FAF6F6] px-4 py-3 text-sm text-[#242424]"
+              style={{ fontSize: 16 }}
+              className="min-h-[44px] rounded-xl border border-[#EADDDD] bg-[#FAF6F6] px-4 py-3 text-[#242424]"
             />
           </View>
 
@@ -240,7 +254,7 @@ export default function LoginScreen() {
             <Pressable
               disabled={busy}
               onPress={() => void handleRequestOtp()}
-              className={`items-center rounded-xl py-3.5 ${
+              className={`min-h-[44px] items-center justify-center rounded-xl py-3.5 ${
                 busy ? 'bg-[#881326]' : 'bg-[#A71930]'
               }`}>
               <Text className="text-sm font-bold text-white">
@@ -268,7 +282,8 @@ export default function LoginScreen() {
                   maxLength={6}
                   placeholder="123456"
                   placeholderTextColor="#8E8484"
-                  className="rounded-xl border border-[#EADDDD] bg-[#FAF6F6] px-4 py-3 text-sm tracking-widest text-[#242424]"
+                  style={{ fontSize: 16 }}
+                  className="min-h-[44px] rounded-xl border border-[#EADDDD] bg-[#FAF6F6] px-4 py-3 tracking-widest text-[#242424]"
                 />
               </View>
 
@@ -281,14 +296,15 @@ export default function LoginScreen() {
                   onChangeText={setFullName}
                   placeholder="e.g., Aarav Maharjan"
                   placeholderTextColor="#8E8484"
-                  className="rounded-xl border border-[#EADDDD] bg-[#FAF6F6] px-4 py-3 text-sm text-[#242424]"
+                  style={{ fontSize: 16 }}
+                  className="min-h-[44px] rounded-xl border border-[#EADDDD] bg-[#FAF6F6] px-4 py-3 text-[#242424]"
                 />
               </View>
 
               <Pressable
                 disabled={busy}
                 onPress={() => void handleVerifyOtp()}
-                className={`items-center rounded-xl py-3.5 ${
+                className={`min-h-[44px] items-center justify-center rounded-xl py-3.5 ${
                   busy ? 'bg-[#881326]' : 'bg-[#A71930]'
                 }`}>
                 <Text className="text-sm font-bold text-white">
@@ -296,7 +312,9 @@ export default function LoginScreen() {
                 </Text>
               </Pressable>
 
-              <Pressable onPress={() => void handleRequestOtp()} className="items-center py-1">
+              <Pressable
+                onPress={() => void handleRequestOtp()}
+                className="min-h-[44px] items-center justify-center py-1">
                 <Text className="text-xs font-semibold text-[#A71930]">Resend OTP</Text>
               </Pressable>
             </View>
@@ -304,7 +322,9 @@ export default function LoginScreen() {
 
           {error && <Text className="text-sm font-medium text-[#D64550]">{error}</Text>}
 
-          <Pressable onPress={() => router.push('/privacy')} className="items-center pt-1">
+          <Pressable
+            onPress={() => router.push('/privacy')}
+            className="min-h-[44px] items-center justify-center pt-1">
             <Text className="text-xs font-medium text-[#5C5454] underline">
               Privacy Policy &amp; Data Safety
             </Text>

@@ -37,7 +37,6 @@ export function CameraCapture() {
   const [isCapturing, setIsCapturing] = useState(false);
   const [captureError, setCaptureError] = useState<string | null>(null);
 
-  // Editable listing details after shutter lock
   const [category, setCategory] = useState<ListingCategory>('room_flat');
   const [title, setTitle] = useState('');
   const [municipality, setMunicipality] = useState<Municipality>('Kathmandu');
@@ -81,7 +80,7 @@ export function CameraCapture() {
 
         <Pressable
           onPress={() => router.push('/login')}
-          className="w-full max-w-xs items-center rounded-xl bg-[#A71930] px-6 py-3.5 shadow-sm">
+          className="min-h-[44px] w-full max-w-xs items-center justify-center rounded-xl bg-[#A71930] px-6 py-3 shadow-sm">
           <Text className="text-sm font-bold text-white">Verify Phone Number</Text>
         </Pressable>
       </View>
@@ -105,7 +104,7 @@ export function CameraCapture() {
         </Text>
         <Pressable
           onPress={() => void requestPermission()}
-          className="rounded-xl bg-[#A71930] px-6 py-3">
+          className="min-h-[44px] items-center justify-center rounded-xl bg-[#A71930] px-6 py-3">
           <Text className="text-sm font-semibold text-white">Grant Camera Permission</Text>
         </Pressable>
       </View>
@@ -216,7 +215,7 @@ export function CameraCapture() {
             resizeMode="cover"
           />
           <View className="flex-row flex-wrap items-center justify-between gap-2 border-t border-[#F3D0D5] bg-[#FCEBED] px-4 py-3">
-            <View className="gap-0.5">
+            <View className="min-w-0 flex-1 gap-0.5">
               <Text className="text-xs font-bold uppercase tracking-wide text-[#A71930]">
                 GPS Location Locked (Read-Only)
               </Text>
@@ -226,7 +225,7 @@ export function CameraCapture() {
             </View>
             <Pressable
               onPress={() => setCapture(null)}
-              className="rounded-xl border border-[#EADDDD] bg-white px-3.5 py-1.5">
+              className="min-h-[44px] justify-center rounded-xl border border-[#EADDDD] bg-white px-4 py-2">
               <Text className="text-xs font-semibold text-[#242424]">Retake</Text>
             </Pressable>
           </View>
@@ -247,7 +246,7 @@ export function CameraCapture() {
                 <Pressable
                   key={option.id}
                   onPress={() => setCategory(option.id)}
-                  className={`flex-1 items-center rounded-xl border py-2.5 ${
+                  className={`min-h-[44px] flex-1 items-center justify-center rounded-xl border py-2.5 ${
                     category === option.id
                       ? 'border-[#A71930] bg-[#A71930]'
                       : 'border-[#EADDDD] bg-white'
@@ -272,7 +271,8 @@ export function CameraCapture() {
               onChangeText={setTitle}
               placeholder="e.g., Sunny Single Room with Attached Bathroom"
               placeholderTextColor="#8E8484"
-              className="rounded-xl border border-[#EADDDD] bg-white px-3.5 py-2.5 text-sm text-[#242424]"
+              style={{ fontSize: 16 }}
+              className="min-h-[44px] rounded-xl border border-[#EADDDD] bg-white px-3.5 py-2.5 text-[#242424]"
             />
           </View>
 
@@ -285,7 +285,7 @@ export function CameraCapture() {
                 <Pressable
                   key={city}
                   onPress={() => setMunicipality(city)}
-                  className={`rounded-full border px-3.5 py-1.5 ${
+                  className={`min-h-[44px] justify-center rounded-full border px-4 py-2 ${
                     municipality === city
                       ? 'border-[#A71930] bg-[#A71930]'
                       : 'border-[#EADDDD] bg-white'
@@ -310,7 +310,8 @@ export function CameraCapture() {
               onChangeText={setToleLandmark}
               placeholder="e.g., Near Pulchowk Campus Gate, Ward 3"
               placeholderTextColor="#8E8484"
-              className="rounded-xl border border-[#EADDDD] bg-white px-3.5 py-2.5 text-sm text-[#242424]"
+              style={{ fontSize: 16 }}
+              className="min-h-[44px] rounded-xl border border-[#EADDDD] bg-white px-3.5 py-2.5 text-[#242424]"
             />
           </View>
 
@@ -324,7 +325,8 @@ export function CameraCapture() {
               keyboardType="numeric"
               placeholder="e.g., 8500"
               placeholderTextColor="#8E8484"
-              className="rounded-xl border border-[#EADDDD] bg-white px-3.5 py-2.5 text-sm text-[#242424]"
+              style={{ fontSize: 16 }}
+              className="min-h-[44px] rounded-xl border border-[#EADDDD] bg-white px-3.5 py-2.5 text-[#242424]"
             />
           </View>
 
@@ -339,7 +341,8 @@ export function CameraCapture() {
               numberOfLines={3}
               placeholder="e.g., 24/7 water, solar backup, Wi-Fi, bike parking"
               placeholderTextColor="#8E8484"
-              className="min-h-20 rounded-xl border border-[#EADDDD] bg-white px-3.5 py-2.5 text-sm text-[#242424]"
+              style={{ fontSize: 16 }}
+              className="min-h-24 rounded-xl border border-[#EADDDD] bg-white px-3.5 py-2.5 text-[#242424]"
             />
           </View>
 
@@ -348,7 +351,7 @@ export function CameraCapture() {
           <Pressable
             disabled={isSubmitting}
             onPress={() => void handlePublish()}
-            className={`items-center rounded-xl py-3.5 ${
+            className={`min-h-[44px] items-center justify-center rounded-xl py-3.5 ${
               isSubmitting ? 'bg-[#881326]' : 'bg-[#A71930]'
             }`}>
             <Text className="text-sm font-bold text-white">
@@ -375,13 +378,13 @@ export function CameraCapture() {
         className="flex-row items-center justify-center gap-3">
         <Pressable
           onPress={() => setFacing((prev) => (prev === 'back' ? 'front' : 'back'))}
-          className="rounded-xl border border-[#EADDDD] bg-white px-4 py-3">
+          className="min-h-[44px] items-center justify-center rounded-xl border border-[#EADDDD] bg-white px-4 py-3">
           <Text className="text-sm font-semibold text-[#242424]">Flip Camera</Text>
         </Pressable>
         <Pressable
           disabled={isCapturing}
           onPress={() => void handleCapture()}
-          className={`flex-1 items-center rounded-xl px-6 py-3 ${
+          className={`min-h-[44px] flex-1 items-center justify-center rounded-xl px-5 py-3 ${
             isCapturing ? 'bg-[#881326]' : 'bg-[#A71930]'
           }`}>
           <Text className="text-sm font-bold text-white">

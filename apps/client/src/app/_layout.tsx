@@ -9,6 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import AppTabs from '@/components/app-tabs';
 import { BrandPalette } from '@/constants/theme';
+import { ApiHealthProvider } from '@/lib/api-health';
 import { AuthProvider } from '@/lib/auth';
 
 SplashScreen.preventAutoHideAsync();
@@ -66,10 +67,12 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <ThemeProvider value={GharKhojLightTheme}>
-          <StatusBar style="dark" />
-          <AppTabs />
-        </ThemeProvider>
+        <ApiHealthProvider>
+          <ThemeProvider value={GharKhojLightTheme}>
+            <StatusBar style="dark" />
+            <AppTabs />
+          </ThemeProvider>
+        </ApiHealthProvider>
       </AuthProvider>
     </SafeAreaProvider>
   );

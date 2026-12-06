@@ -38,3 +38,18 @@ npm --workspace=@gharkhoj/api run seed
 # 6. Run k6 200-VU load benchmark (requires k6 installed)
 k6 run -e API_URL=http://localhost:3001 infra/loadtest.js
 ```
+
+## Installing on Mobile (PWA & Standalone `.apk`)
+
+### Browser "Add to Home Screen" (PWA)
+GharKhoj is configured as a standalone mobile web app (`display: standalone`) and can be installed directly from a mobile browser:
+- **Android Chrome:** Open the web app, tap the **"Install App"** button in the banner (or open the browser menu `⋮` → **"Add to Home screen"** / **"Install app"**).
+- **iOS Safari:** Open the web app, tap **Share (`⍐`)** in the browser bar → **"Add to Home Screen"**.
+
+### Standalone Android `.apk` via EAS Preview
+To build a standalone `.apk` for direct Android installation (`apps/client/eas.json` `preview` profile):
+
+```bash
+cd apps/client
+npx eas build -p android --profile preview
+```

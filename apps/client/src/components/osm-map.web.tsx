@@ -1,8 +1,8 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 import * as maplibregl from 'maplibre-gl';
-import { useEffect, useRef } from 'react';
-import { View } from 'react-native';
+import { type CSSProperties, useEffect, useRef } from 'react';
+import { useWindowDimensions, View } from 'react-native';
 
 import { formatCategoryLabel, getCampusLabel } from '@/lib/listings';
 import { formatPaisaToNpr } from '@/lib/money';
@@ -17,6 +17,9 @@ export function OsmMap({
   centerLat = 27.7033,
   zoom = 12,
 }: OsmMapProps) {
+  const { width } = useWindowDimensions();
+  const isMobile = width < 768;
+
   const containerRef = useRef<HTMLDivElement | null>(null);
   const onSelectRef = useRef(onSelectListing);
   onSelectRef.current = onSelectListing;
@@ -58,7 +61,7 @@ export function OsmMap({
         <span style="font-size:12px;color:#5C5454;">${item.municipality} · ${item.toleLandmark}</span><br/>
         ${walkText}
         <div style="margin-top:4px;font-weight:700;color:#A71930;">${formatPaisaToNpr(item.rentPaisa)}/mo <span style="color:#5C5454;font-weight:500;">· ${item.maskedPhone}</span></div>
-        <button data-detail="1" style="margin-top:8px;background:#A71930;color:#fff;border:none;border-radius:8px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;">View Details</button>
+        <button data-detail="1" style="margin-top:8px;min-height:44px;background:#A71930;color:#fff;border:none;border-radius:10px;padding:8px 14px;font-size:12px;font-weight:600;cursor:pointer;width:100%;">View Details</button>
       `;
 
       const detailBtn = popupNode.querySelector('[data-detail="1"]');
@@ -80,9 +83,15 @@ export function OsmMap({
     };
   }, [listings, selectedCampus, centerLng, centerLat, zoom]);
 
+  const mapContainerStyle: CSSProperties = {
+    width: '100%',
+    height: isMobile ? 'calc(100dvh - 210px)' : '100%',
+    minHeight: isMobile ? 340 : 480,
+  };
+
   return (
     <View className="flex-1 overflow-hidden rounded-2xl border border-[#EADDDD] bg-white shadow-sm">
-      <div ref={containerRef} style={{ width: '100%', height: '100%', minHeight: 420 }} />
+      <div ref={containerRef} style={mapContainerStyle} />
     </View>
   );
 }

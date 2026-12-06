@@ -1,4 +1,4 @@
-import { Platform, ScrollView, Text, View } from 'react-native';
+import { Platform, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CameraCapture } from '@/components/camera-capture';
@@ -7,7 +7,6 @@ function ShieldPhoneBadge() {
   return (
     <View className="items-center justify-center py-2">
       <View className="relative items-center justify-center">
-        {/* Soft blush organic backdrop */}
         <View
           style={{
             width: 112,
@@ -17,7 +16,6 @@ function ShieldPhoneBadge() {
             transform: [{ rotate: '-6deg' }],
           }}
         />
-        {/* Phone frame + burgundy shield */}
         <View
           style={{
             position: 'absolute',
@@ -30,7 +28,6 @@ function ShieldPhoneBadge() {
             alignItems: 'center',
             justifyContent: 'center',
           }}>
-          {/* Top speaker notch */}
           <View
             style={{
               position: 'absolute',
@@ -41,7 +38,6 @@ function ShieldPhoneBadge() {
               backgroundColor: '#EADDDD',
             }}
           />
-          {/* Burgundy shield badge */}
           <View
             style={{
               width: 28,
@@ -64,12 +60,16 @@ function ShieldPhoneBadge() {
 
 export default function CaptureScreen() {
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isMobile = width < 768;
+
+  const webTopPad = Platform.OS === 'web' ? (isMobile ? 'pt-20' : 'pt-28') : 'pt-6';
+  const webBottomPad = Platform.OS === 'web' && isMobile ? 'pb-28' : 'pb-12';
 
   return (
     <View
       className="relative flex-1 bg-[#FAF6F6]"
       style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
-      {/* Subtle decorative blush mountain corner silhouette */}
       <View
         pointerEvents="none"
         className="absolute right-0 bottom-0 h-44 w-72 overflow-hidden opacity-75">
@@ -101,13 +101,11 @@ export default function CaptureScreen() {
 
       <ScrollView
         className="flex-1"
-        contentContainerClassName={`items-center px-4 pb-12 ${
-          Platform.OS === 'web' ? 'pt-28' : 'pt-6'
-        }`}>
-        <View className="w-full max-w-xl gap-5 rounded-2xl border border-[#EADDDD] bg-white p-6 shadow-sm sm:p-8">
+        contentContainerClassName={`items-center px-3.5 sm:px-4 ${webTopPad} ${webBottomPad}`}>
+        <View className="w-full max-w-xl gap-5 rounded-2xl border border-[#EADDDD] bg-white p-5 shadow-sm sm:p-8">
           <View className="items-center gap-2">
             <ShieldPhoneBadge />
-            <Text className="mt-1 text-center text-2xl font-extrabold tracking-tight text-[#242424]">
+            <Text className="mt-1 text-center text-xl font-extrabold tracking-tight text-[#242424] sm:text-2xl">
               Post Verified Room or Hostel
             </Text>
             <Text className="max-w-md text-center text-sm leading-5 text-[#5C5454]">

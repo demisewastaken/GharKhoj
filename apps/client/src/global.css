@@ -11,3 +11,7 @@
   --font-rounded: 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', Meiryo, 'MS PGothic', sans-serif;
   --font-serif: Georgia, 'Times New Roman', serif;
 }
+
+.pb-safe-nav {
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 6px);
+}

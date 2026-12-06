@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -40,28 +39,13 @@ export interface AuthRoutesDeps {
   otpService: OtpService;
   storage: MediaStorageService;
   jwtSecret: string;
-  demoReviewerPhone?: string;
-  demoReviewerOtp?: string;
   otpRateLimiter?: SlidingWindowRateLimiter;
-}
-
-function safeEqualStrings(a: string, b: string): boolean {
-  const bufA = Buffer.from(a, 'utf8');
-  const bufB = Buffer.from(b, 'utf8');
-  if (bufA.length !== bufB.length) {
-    return false;
-  }
-  return crypto.timingSafeEqual(bufA, bufB);
 }
 
 export function createAuthRoutes(deps: AuthRoutesDeps): FastifyPluginAsync {
   const phoneLimiter = deps.otpRateLimiter ?? new SlidingWindowRateLimiter(5, 10 * 60 * 1000);
   const ipLimiter = new SlidingWindowRateLimiter(30, 10 * 60 * 1000);
   const requireAuth = createRequireAuth(deps.jwtSecret);
-
-  const demoPhone = deps.demoReviewerPhone?.trim() ?? '';
-  const demoOtp = deps.demoReviewerOtp?.trim() ?? '';
-  const isDemoReviewerConfigured = Boolean(demoPhone && demoOtp);
 
   return async (fastify) => {
     const app = fastify.withTypeProvider<ZodTypeProvider>();
@@ -90,14 +74,6 @@ export function createAuthRoutes(deps: AuthRoutesDeps): FastifyPluginAsync {
           });
         }
 
-        if (isDemoReviewerConfigured && phoneE164 === demoPhone) {
-          return {
-            ok: true as const,
-            delivery: 'dev' as const,
-            expiresInSeconds: 300,
-          };
-        }
-
         const result = await deps.otpService.requestOtp(phoneE164);
         return {
           ok: true as const,
@@ -122,29 +98,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps): FastifyPluginAsync {
         const { phoneE164, code, fullName } = request.body;
 
         try {
-          let user: UserRecord;
-
-          if (isDemoReviewerConfigured && phoneE164 === demoPhone) {
-            if (!safeEqualStrings(code, demoOtp)) {
-              return reply.code(401).send({ error: 'Invalid OTP code' });
-            }
-            const trimmedName = fullName?.trim() ? fullName.trim() : 'Play Store Reviewer';
-            const userResult = await deps.db.query<UserRecord>(
-              `INSERT INTO users (phone_e164, full_name)
-               VALUES ($1, $2)
-               ON CONFLICT (phone_e164)
-               DO UPDATE SET full_name = COALESCE(EXCLUDED.full_name, users.full_name)
-               RETURNING id, phone_e164, full_name, created_at`,
-              [phoneE164, trimmedName],
-            );
-            const demoUser = userResult.rows[0];
-            if (!demoUser) {
-              throw new Error('Failed to create or load demo reviewer user');
-            }
-            user = demoUser;
-          } else {
-            user = await deps.otpService.verifyOtp(phoneE164, code, fullName);
-          }
+          const user = await deps.otpService.verifyOtp(phoneE164, code, fullName);
 
           const token = await signAccessToken(
             { id: user.id, phoneE164: user.phone_e164 },

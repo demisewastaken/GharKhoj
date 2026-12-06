@@ -1,6 +1,15 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Image, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import {
+  Alert,
+  Image,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/lib/auth';
@@ -16,6 +25,10 @@ import { formatPaisaToNpr } from '@/lib/money';
 export default function MyListingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isMobile = width < 768;
+  const isCompact = width < 640;
+
   const { token, user } = useAuth();
   const [items, setItems] = useState<RoomListing[]>([]);
   const [loading, setLoading] = useState(false);
@@ -76,20 +89,21 @@ export default function MyListingsScreen() {
     );
   }
 
+  const webTopPad = Platform.OS === 'web' ? (isMobile ? 'pt-20' : 'pt-24') : 'pt-6';
+  const webBottomPad = Platform.OS === 'web' && isMobile ? 'pb-28' : 'pb-12';
+
   return (
     <View
       className="flex-1 bg-[#FAF6F6]"
       style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
       <ScrollView
         className="flex-1"
-        contentContainerClassName={`items-center px-4 pb-12 ${
-          Platform.OS === 'web' ? 'pt-24' : 'pt-6'
-        }`}>
-        <View className="w-full max-w-3xl gap-5">
-          <View className="flex-row flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EADDDD] bg-white p-5 shadow-sm">
-            <View>
-              <Text className="text-xl font-bold text-[#242424]">My Listings</Text>
-              <Text className="mt-0.5 text-sm text-[#5C5454]">
+        contentContainerClassName={`items-center px-3.5 sm:px-4 ${webTopPad} ${webBottomPad}`}>
+        <View className="w-full max-w-3xl gap-4 sm:gap-5">
+          <View className="flex-row flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EADDDD] bg-white p-4 shadow-sm sm:p-5">
+            <View className="min-w-[200px] flex-1">
+              <Text className="text-lg font-bold text-[#242424] sm:text-xl">My Listings</Text>
+              <Text className="mt-0.5 text-xs text-[#5C5454] sm:text-sm">
                 Manage your uploaded rooms, hostels, and verified photos.
               </Text>
             </View>
@@ -97,12 +111,12 @@ export default function MyListingsScreen() {
               <View className="flex-row gap-2">
                 <Pressable
                   onPress={() => router.push('/login')}
-                  className="rounded-xl border border-[#EADDDD] bg-[#FAF6F6] px-3.5 py-2">
+                  className="min-h-[44px] justify-center rounded-xl border border-[#EADDDD] bg-[#FAF6F6] px-3.5 py-2">
                   <Text className="text-xs font-semibold text-[#242424]">Account</Text>
                 </Pressable>
                 <Pressable
                   onPress={() => void loadMine()}
-                  className="rounded-xl border border-[#EADDDD] bg-white px-3.5 py-2">
+                  className="min-h-[44px] justify-center rounded-xl border border-[#EADDDD] bg-white px-3.5 py-2">
                   <Text className="text-xs font-semibold text-[#A71930]">Refresh</Text>
                 </Pressable>
               </View>
@@ -110,7 +124,7 @@ export default function MyListingsScreen() {
           </View>
 
           {!token || !user ? (
-            <View className="items-center gap-4 rounded-2xl border border-[#EADDDD] bg-white p-7 shadow-sm">
+            <View className="items-center gap-4 rounded-2xl border border-[#EADDDD] bg-white p-6 shadow-sm sm:p-7">
               <View className="w-full rounded-xl border border-[#F3D0D5] bg-[#FCEBED] px-4 py-3.5">
                 <Text className="text-center text-sm text-[#242424]">
                   Sign in with your Nepali phone number and WhatsApp OTP to manage your listings.
@@ -118,7 +132,7 @@ export default function MyListingsScreen() {
               </View>
               <Pressable
                 onPress={() => router.push('/login')}
-                className="rounded-xl bg-[#A71930] px-6 py-3">
+                className="min-h-[44px] w-full max-w-xs items-center justify-center rounded-xl bg-[#A71930] px-6 py-3">
                 <Text className="text-sm font-semibold text-white">Verify Phone Number</Text>
               </Pressable>
             </View>
@@ -126,18 +140,16 @@ export default function MyListingsScreen() {
             <View className="gap-4">
               {error && <Text className="text-sm font-medium text-[#D64550]">{error}</Text>}
 
-              {loading && (
-                <Text className="text-sm text-[#5C5454]">Loading your listings...</Text>
-              )}
+              {loading && <Text className="text-sm text-[#5C5454]">Loading your listings...</Text>}
 
               {!loading && items.length === 0 && (
-                <View className="items-center gap-3 rounded-2xl border border-[#EADDDD] bg-white p-7 shadow-sm">
-                  <Text className="text-sm text-[#5C5454]">
+                <View className="items-center gap-3 rounded-2xl border border-[#EADDDD] bg-white p-6 shadow-sm sm:p-7">
+                  <Text className="text-center text-sm text-[#5C5454]">
                     You have not uploaded any listings yet.
                   </Text>
                   <Pressable
                     onPress={() => router.push('/capture')}
-                    className="rounded-xl bg-[#A71930] px-5 py-2.5">
+                    className="min-h-[44px] items-center justify-center rounded-xl bg-[#A71930] px-5 py-2.5">
                     <Text className="text-sm font-semibold text-white">Post a Room / Hostel</Text>
                   </Pressable>
                 </View>
@@ -151,14 +163,20 @@ export default function MyListingsScreen() {
                 return (
                   <View
                     key={listing.id}
-                    className="overflow-hidden rounded-2xl border border-[#EADDDD] bg-white p-4 shadow-sm">
-                    <View className="flex-col gap-4 sm:flex-row">
-                      <View className="h-44 w-full overflow-hidden rounded-xl border border-[#F0E6E6] bg-[#FAF6F6] sm:w-48">
+                    className="overflow-hidden rounded-2xl border border-[#EADDDD] bg-white p-3.5 shadow-sm sm:p-4">
+                    <View className={isCompact ? 'flex-col gap-3.5' : 'flex-row gap-4'}>
+                      <View
+                        style={isCompact ? { aspectRatio: 16 / 10, width: '100%' } : undefined}
+                        className={
+                          isCompact
+                            ? 'w-full overflow-hidden rounded-xl border border-[#F0E6E6] bg-[#FAF6F6]'
+                            : 'h-44 w-48 overflow-hidden rounded-xl border border-[#F0E6E6] bg-[#FAF6F6]'
+                        }>
                         <Image source={imageSource} className="h-full w-full" resizeMode="cover" />
                       </View>
-                      <View className="flex-1 justify-between gap-3">
-                        <View className="flex-row items-start justify-between gap-3">
-                          <View className="flex-1">
+                      <View className="min-w-0 flex-1 justify-between gap-3">
+                        <View className="flex-row flex-wrap items-start justify-between gap-2">
+                          <View className="min-w-0 flex-1">
                             <View className="self-start rounded-full bg-[#FCEBED] px-2.5 py-0.5">
                               <Text className="text-[11px] font-semibold text-[#A71930]">
                                 {formatCategoryLabel(listing.category)}
@@ -177,30 +195,34 @@ export default function MyListingsScreen() {
                         </View>
 
                         {isConfirming ? (
-                          <View className="flex-row flex-wrap items-center justify-between gap-3 rounded-xl border border-[#F3D0D5] bg-[#FCEBED] p-3">
-                            <Text className="flex-1 text-xs font-medium text-[#242424]">
+                          <View className="flex-row flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F3D0D5] bg-[#FCEBED] p-3">
+                            <Text className="min-w-[180px] flex-1 text-xs font-medium text-[#242424]">
                               Delete this listing and its stored photo permanently?
                             </Text>
-                            <Pressable
-                              onPress={() => setConfirmingId(null)}
-                              className="rounded-lg border border-[#EADDDD] bg-white px-3 py-1.5">
-                              <Text className="text-xs font-semibold text-[#242424]">Cancel</Text>
-                            </Pressable>
-                            <Pressable
-                              disabled={isDeleting}
-                              onPress={() => void executeRemove(listing.id)}
-                              className="rounded-lg bg-[#A71930] px-3 py-1.5">
-                              <Text className="text-xs font-semibold text-white">
-                                {isDeleting ? 'Removing...' : 'Confirm Delete'}
-                              </Text>
-                            </Pressable>
+                            <View className="flex-row gap-2">
+                              <Pressable
+                                onPress={() => setConfirmingId(null)}
+                                className="min-h-[44px] justify-center rounded-lg border border-[#EADDDD] bg-white px-3.5 py-2">
+                                <Text className="text-xs font-semibold text-[#242424]">Cancel</Text>
+                              </Pressable>
+                              <Pressable
+                                disabled={isDeleting}
+                                onPress={() => void executeRemove(listing.id)}
+                                className="min-h-[44px] justify-center rounded-lg bg-[#A71930] px-3.5 py-2">
+                                <Text className="text-xs font-semibold text-white">
+                                  {isDeleting ? 'Removing...' : 'Confirm Delete'}
+                                </Text>
+                              </Pressable>
+                            </View>
                           </View>
                         ) : (
                           <View className="flex-row justify-end">
                             <Pressable
                               disabled={isDeleting}
                               onPress={() => handleRemovePress(listing)}
-                              className="rounded-xl border border-[#F3D0D5] bg-[#FCEBED] px-4 py-2">
+                              className={`min-h-[44px] items-center justify-center rounded-xl border border-[#F3D0D5] bg-[#FCEBED] px-4 py-2 ${
+                                isCompact ? 'w-full' : ''
+                              }`}>
                               <Text className="text-xs font-semibold text-[#A71930]">
                                 Remove Listing
                               </Text>

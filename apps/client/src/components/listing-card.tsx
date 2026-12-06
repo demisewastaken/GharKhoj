@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Image, Linking, Pressable, Text, View } from 'react-native';
+import { Image, Linking, Pressable, Text, useWindowDimensions, View } from 'react-native';
 
 import { PriceSignalBadge } from '@/components/price-signal-badge';
 import { useAuth } from '@/lib/auth';
@@ -22,6 +22,8 @@ export function ListingCard({
   selectedCampus?: CampusId;
 }) {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const isCompact = width < 640;
   const { token } = useAuth();
   const [calling, setCalling] = useState(false);
   const [callError, setCallError] = useState<string | null>(null);
@@ -60,14 +62,20 @@ export function ListingCard({
     <Pressable
       onPress={openDetail}
       className="overflow-hidden rounded-2xl border border-[#EADDDD] bg-white p-3.5 shadow-sm sm:p-4">
-      <View className="flex-col gap-4 sm:flex-row">
-        {/* Left: Property Photo Thumbnail */}
-        <View className="h-48 w-full overflow-hidden rounded-xl border border-[#F0E6E6] bg-[#FAF6F6] sm:h-48 sm:w-56 md:w-64">
+      <View className={isCompact ? 'flex-col gap-3.5' : 'flex-row gap-4'}>
+        {/* Property Photo Thumbnail */}
+        <View
+          style={isCompact ? { aspectRatio: 16 / 10, width: '100%' } : undefined}
+          className={
+            isCompact
+              ? 'w-full overflow-hidden rounded-xl border border-[#F0E6E6] bg-[#FAF6F6]'
+              : 'h-48 w-56 overflow-hidden rounded-xl border border-[#F0E6E6] bg-[#FAF6F6] md:w-64'
+          }>
           <Image source={imageSource} className="h-full w-full" resizeMode="cover" />
         </View>
 
-        {/* Right: Listing Details */}
-        <View className="flex-1 justify-between gap-2.5">
+        {/* Listing Details */}
+        <View className="min-w-0 flex-1 justify-between gap-2.5">
           <View className="gap-1.5">
             <View className="flex-row flex-wrap items-center gap-1.5">
               <View className="rounded-full bg-[#FCEBED] px-2.5 py-1">
@@ -107,29 +115,57 @@ export function ListingCard({
             ) : null}
           </View>
 
-          <View className="mt-1 flex-row items-end justify-between border-t border-[#F0E6E6] pt-3">
-            <View>
-              <Text className="text-[11px] font-medium text-[#5C5454]">Monthly Rent</Text>
-              <Text className="text-lg font-extrabold text-[#A71930] sm:text-xl">
-                {formatPaisaToNpr(listing.rentPaisa)}
-              </Text>
-              <Text className="text-xs text-[#5C5454]">Owner: {listing.maskedPhone}</Text>
-            </View>
+          {isCompact ? (
+            <View className="mt-1 gap-3 border-t border-[#F0E6E6] pt-3">
+              <View className="flex-row items-baseline justify-between gap-2">
+                <Text className="text-lg font-extrabold text-[#A71930]">
+                  {formatPaisaToNpr(listing.rentPaisa)}
+                  <Text className="text-xs font-semibold text-[#5C5454]">/mo</Text>
+                </Text>
+                <Text className="text-xs font-medium text-[#5C5454]">
+                  Owner: {listing.maskedPhone}
+                </Text>
+              </View>
 
-            <Pressable
-              disabled={calling}
-              onPress={(e) => {
-                e.stopPropagation();
-                void handleCallOwner();
-              }}
-              className={`rounded-xl px-4 py-2.5 ${
-                calling ? 'bg-[#881326]' : 'bg-[#A71930]'
-              }`}>
-              <Text className="text-xs font-semibold text-white sm:text-sm">
-                {calling ? 'Dialing...' : token ? 'Call Owner' : 'Verify to Call'}
-              </Text>
-            </Pressable>
-          </View>
+              <Pressable
+                disabled={calling}
+                onPress={(e) => {
+                  e.stopPropagation();
+                  void handleCallOwner();
+                }}
+                className={`min-h-[44px] w-full items-center justify-center rounded-xl px-4 py-2.5 ${
+                  calling ? 'bg-[#881326]' : 'bg-[#A71930]'
+                }`}>
+                <Text className="text-sm font-semibold text-white">
+                  {calling ? 'Dialing...' : token ? 'Call Owner' : 'Verify to Call'}
+                </Text>
+              </Pressable>
+            </View>
+          ) : (
+            <View className="mt-1 flex-row items-end justify-between border-t border-[#F0E6E6] pt-3">
+              <View>
+                <Text className="text-[11px] font-medium text-[#5C5454]">Monthly Rent</Text>
+                <Text className="text-lg font-extrabold text-[#A71930] sm:text-xl">
+                  {formatPaisaToNpr(listing.rentPaisa)}
+                </Text>
+                <Text className="text-xs text-[#5C5454]">Owner: {listing.maskedPhone}</Text>
+              </View>
+
+              <Pressable
+                disabled={calling}
+                onPress={(e) => {
+                  e.stopPropagation();
+                  void handleCallOwner();
+                }}
+                className={`min-h-[44px] items-center justify-center rounded-xl px-4 py-2.5 ${
+                  calling ? 'bg-[#881326]' : 'bg-[#A71930]'
+                }`}>
+                <Text className="text-sm font-semibold text-white">
+                  {calling ? 'Dialing...' : token ? 'Call Owner' : 'Verify to Call'}
+                </Text>
+              </Pressable>
+            </View>
+          )}
 
           {callError && <Text className="text-xs font-medium text-[#D64550]">{callError}</Text>}
         </View>

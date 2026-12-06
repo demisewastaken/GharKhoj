@@ -26,6 +26,7 @@
       "name": "GharKhoj",
       "shortName": "GharKhoj",
       "display": "standalone",
+      "orientation": "portrait",
       "themeColor": "#A71930",
       "backgroundColor": "#FAF6F6",
       "favicon": "./assets/images/favicon.png"

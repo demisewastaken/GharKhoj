@@ -476,8 +476,6 @@ test('GharKhoj API full MVP + anti-fraud + college commute flow', async () => {
     WHATSAPP_ACCESS_TOKEN: '',
     WHATSAPP_PHONE_NUMBER_ID: '',
     WHATSAPP_OTP_TEMPLATE: 'authentication',
-    DEMO_REVIEWER_PHONE: '+9779800000000',
-    DEMO_REVIEWER_OTP: '999888',
     UPLOAD_DIR: uploadDir,
     S3_BUCKET: '',
     S3_ENDPOINT: '',
@@ -684,42 +682,7 @@ test('GharKhoj API full MVP + anti-fraud + college commute flow', async () => {
     assert.deepEqual(sslPoolCfg.ssl, { rejectUnauthorized: false });
     assert.equal(sslPoolCfg.connectionString, 'postgres://user:pass@db.example.com/gharkhoj');
 
-    // 11. Google Play reviewer demo login & CORS origin parsing
-    const otpCountBeforeDemo = db.otps.length;
-    const demoReq = await app.inject({
-      method: 'POST',
-      url: '/api/v1/auth/request-otp',
-      payload: { phoneE164: '+9779800000000' },
-    });
-    assert.equal(demoReq.statusCode, 200);
-    assert.equal(demoReq.json().ok, true);
-    assert.equal(demoReq.json().devOtp, undefined);
-    assert.equal(db.otps.length, otpCountBeforeDemo);
-
-    const demoBadVerify = await app.inject({
-      method: 'POST',
-      url: '/api/v1/auth/verify-otp',
-      payload: { phoneE164: '+9779800000000', code: '111111' },
-    });
-    assert.equal(demoBadVerify.statusCode, 401);
-
-    const demoVerify = await app.inject({
-      method: 'POST',
-      url: '/api/v1/auth/verify-otp',
-      payload: { phoneE164: '+9779800000000', code: '999888' },
-    });
-    assert.equal(demoVerify.statusCode, 200);
-    const demoToken = demoVerify.json().token as string;
-    assert.ok(demoToken.length > 20);
-    assert.equal(demoVerify.json().user.maskedPhone, '98********');
-
-    const demoMe = await app.inject({
-      method: 'GET',
-      url: '/api/v1/auth/me',
-      headers: { authorization: `Bearer ${demoToken}` },
-    });
-    assert.equal(demoMe.statusCode, 200);
-
+    // 11. CORS origin parsing & default list query limit
     assert.equal(parseCorsOrigin('*'), true);
     assert.deepEqual(
       parseCorsOrigin('https://gharkhoj.vercel.app, http://localhost:8081'),
