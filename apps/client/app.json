@@ -12,6 +12,11 @@
     },
     "android": {
       "package": "np.com.gharkhoj.app",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#FCEBED",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
