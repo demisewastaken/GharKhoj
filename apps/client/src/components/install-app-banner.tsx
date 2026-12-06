@@ -52,20 +52,25 @@ export function InstallAppBanner() {
   }
 
   return (
-    <View className="gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950/40">
-      <View className="flex-row items-center justify-between gap-3">
-        <View className="flex-1">
-          <Text className="text-sm font-bold text-slate-900 dark:text-white">
-            Install Android App (Free PWA)
-          </Text>
-          <Text className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+    <View className="gap-2 rounded-2xl border border-[#F3D0D5] bg-white p-4 shadow-sm">
+      <View className="flex-row flex-wrap items-center justify-between gap-3">
+        <View className="min-w-[200px] flex-1">
+          <View className="flex-row items-center gap-2">
+            <View className="rounded-full bg-[#FCEBED] px-2 py-0.5">
+              <Text className="text-[10px] font-bold uppercase tracking-wider text-[#A71930]">
+                Free PWA
+              </Text>
+            </View>
+            <Text className="text-sm font-bold text-[#242424]">Install Android App</Text>
+          </View>
+          <Text className="mt-1 text-xs leading-4 text-[#5C5454]">
             Tap &quot;Add to Home Screen&quot; in your mobile browser to install GharKhoj instantly
             with zero Play Store fees.
           </Text>
         </View>
         <Pressable
           onPress={() => void handleInstallPress()}
-          className="rounded-xl bg-emerald-600 px-3.5 py-2">
+          className="rounded-xl bg-[#A71930] px-4 py-2.5">
           <Text className="text-xs font-semibold text-white">
             {deferredPrompt ? 'Install App' : 'How to Install'}
           </Text>
@@ -73,8 +78,8 @@ export function InstallAppBanner() {
       </View>
 
       {showInstructions && (
-        <View className="rounded-xl bg-white/80 p-3 dark:bg-slate-900/80">
-          <Text className="text-xs leading-5 text-slate-700 dark:text-slate-200">
+        <View className="rounded-xl border border-[#F3D0D5] bg-[#FCEBED] p-3">
+          <Text className="text-xs leading-5 text-[#242424]">
             Android Chrome: Tap the menu icon (⋮) → &quot;Add to Home screen&quot; / &quot;Install
             app&quot;.{'\n'}iOS Safari: Tap Share (↑) → &quot;Add to Home Screen&quot;.
           </Text>

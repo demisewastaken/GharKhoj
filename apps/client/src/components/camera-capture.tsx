@@ -51,14 +51,38 @@ export function CameraCapture() {
 
   if (!token || !user) {
     return (
-      <View className="items-center justify-center gap-4 rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-        <Text className="text-center text-base font-semibold text-slate-900 dark:text-white">
-          Verify your phone number via WhatsApp OTP before posting a room or hostel.
-        </Text>
+      <View className="items-center gap-5 pt-1">
+        <View className="w-full flex-row items-center justify-center gap-3 rounded-xl border border-[#F3D0D5] bg-[#FCEBED] px-4 py-3.5">
+          <View
+            style={{
+              width: 22,
+              height: 30,
+              borderRadius: 4,
+              borderWidth: 2,
+              borderColor: '#A71930',
+              alignItems: 'center',
+              justifyContent: 'flex-end',
+              paddingBottom: 3,
+            }}>
+            <View
+              style={{
+                width: 6,
+                height: 2,
+                borderRadius: 1,
+                backgroundColor: '#A71930',
+              }}
+            />
+          </View>
+          <Text className="flex-1 text-center text-sm leading-5 text-[#242424]">
+            Verify your <Text className="font-semibold">phone number</Text> via{' '}
+            <Text className="font-semibold">WhatsApp OTP</Text> before posting a room or hostel.
+          </Text>
+        </View>
+
         <Pressable
           onPress={() => router.push('/login')}
-          className="rounded-xl bg-emerald-600 px-5 py-3">
-          <Text className="font-semibold text-white">Verify Phone Number</Text>
+          className="w-full max-w-xs items-center rounded-xl bg-[#A71930] px-6 py-3.5 shadow-sm">
+          <Text className="text-sm font-bold text-white">Verify Phone Number</Text>
         </Pressable>
       </View>
     );
@@ -66,23 +90,23 @@ export function CameraCapture() {
 
   if (!permission) {
     return (
-      <View className="items-center justify-center rounded-2xl bg-slate-900 p-6">
-        <Text className="text-sm text-slate-300">Checking camera permissions...</Text>
+      <View className="items-center justify-center rounded-xl border border-[#EADDDD] bg-[#FAF6F6] p-6">
+        <Text className="text-sm font-medium text-[#5C5454]">Checking camera permissions...</Text>
       </View>
     );
   }
 
   if (!permission.granted) {
     return (
-      <View className="items-center justify-center gap-4 rounded-2xl bg-slate-900 p-6">
-        <Text className="text-center text-base font-medium text-white">
+      <View className="items-center justify-center gap-4 rounded-xl border border-[#F3D0D5] bg-[#FCEBED] p-6">
+        <Text className="text-center text-sm font-medium leading-5 text-[#242424]">
           GharKhoj requires live camera access to verify room photos. Gallery uploads are
           disabled.
         </Text>
         <Pressable
           onPress={() => void requestPermission()}
-          className="rounded-xl bg-emerald-600 px-5 py-3">
-          <Text className="font-semibold text-white">Grant Camera Permission</Text>
+          className="rounded-xl bg-[#A71930] px-6 py-3">
+          <Text className="text-sm font-semibold text-white">Grant Camera Permission</Text>
         </Pressable>
       </View>
     );
@@ -185,32 +209,32 @@ export function CameraCapture() {
   if (capture) {
     return (
       <View className="gap-5">
-        <View className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+        <View className="overflow-hidden rounded-2xl border border-[#EADDDD] bg-white">
           <Image
             source={{ uri: capture.uri }}
-            className="h-72 w-full bg-slate-900"
+            className="h-72 w-full bg-[#FAF6F6]"
             resizeMode="cover"
           />
-          <View className="flex-row flex-wrap items-center justify-between gap-2 bg-emerald-950 px-4 py-3">
+          <View className="flex-row flex-wrap items-center justify-between gap-2 border-t border-[#F3D0D5] bg-[#FCEBED] px-4 py-3">
             <View className="gap-0.5">
-              <Text className="text-xs font-bold uppercase tracking-wide text-emerald-300">
+              <Text className="text-xs font-bold uppercase tracking-wide text-[#A71930]">
                 GPS Location Locked (Read-Only)
               </Text>
-              <Text className="text-xs text-emerald-100">
+              <Text className="text-xs font-medium text-[#242424]">
                 {capture.latitude.toFixed(5)}, {capture.longitude.toFixed(5)} · Live Camera
               </Text>
             </View>
             <Pressable
               onPress={() => setCapture(null)}
-              className="rounded-lg bg-slate-800 px-3 py-1.5">
-              <Text className="text-xs font-semibold text-white">Retake</Text>
+              className="rounded-xl border border-[#EADDDD] bg-white px-3.5 py-1.5">
+              <Text className="text-xs font-semibold text-[#242424]">Retake</Text>
             </Pressable>
           </View>
         </View>
 
-        <View className="gap-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+        <View className="gap-4 rounded-2xl border border-[#EADDDD] bg-[#FAF6F6] p-4 sm:p-5">
           <View className="gap-2">
-            <Text className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
+            <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
               Category
             </Text>
             <View className="flex-row gap-3">
@@ -225,14 +249,12 @@ export function CameraCapture() {
                   onPress={() => setCategory(option.id)}
                   className={`flex-1 items-center rounded-xl border py-2.5 ${
                     category === option.id
-                      ? 'border-emerald-600 bg-emerald-600'
-                      : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-800'
+                      ? 'border-[#A71930] bg-[#A71930]'
+                      : 'border-[#EADDDD] bg-white'
                   }`}>
                   <Text
                     className={`text-sm font-semibold ${
-                      category === option.id
-                        ? 'text-white'
-                        : 'text-slate-700 dark:text-slate-200'
+                      category === option.id ? 'text-white' : 'text-[#242424]'
                     }`}>
                     {option.label}
                   </Text>
@@ -242,20 +264,20 @@ export function CameraCapture() {
           </View>
 
           <View className="gap-1.5">
-            <Text className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
+            <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
               Title
             </Text>
             <TextInput
               value={title}
               onChangeText={setTitle}
               placeholder="e.g., Sunny Single Room with Attached Bathroom"
-              placeholderTextColor="#94a3b8"
-              className="rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              placeholderTextColor="#8E8484"
+              className="rounded-xl border border-[#EADDDD] bg-white px-3.5 py-2.5 text-sm text-[#242424]"
             />
           </View>
 
           <View className="gap-2">
-            <Text className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
+            <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
               Municipality (Editable Address)
             </Text>
             <View className="flex-row flex-wrap gap-2">
@@ -263,14 +285,14 @@ export function CameraCapture() {
                 <Pressable
                   key={city}
                   onPress={() => setMunicipality(city)}
-                  className={`rounded-xl border px-3.5 py-2 ${
+                  className={`rounded-full border px-3.5 py-1.5 ${
                     municipality === city
-                      ? 'border-emerald-600 bg-emerald-600'
-                      : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-800'
+                      ? 'border-[#A71930] bg-[#A71930]'
+                      : 'border-[#EADDDD] bg-white'
                   }`}>
                   <Text
                     className={`text-xs font-semibold ${
-                      municipality === city ? 'text-white' : 'text-slate-700 dark:text-slate-200'
+                      municipality === city ? 'text-white' : 'text-[#242424]'
                     }`}>
                     {city}
                   </Text>
@@ -280,20 +302,20 @@ export function CameraCapture() {
           </View>
 
           <View className="gap-1.5">
-            <Text className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
+            <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
               Tole / Landmark
             </Text>
             <TextInput
               value={toleLandmark}
               onChangeText={setToleLandmark}
               placeholder="e.g., Near Pulchowk Campus Gate, Ward 3"
-              placeholderTextColor="#94a3b8"
-              className="rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              placeholderTextColor="#8E8484"
+              className="rounded-xl border border-[#EADDDD] bg-white px-3.5 py-2.5 text-sm text-[#242424]"
             />
           </View>
 
           <View className="gap-1.5">
-            <Text className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
+            <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
               Monthly Rent (NPR)
             </Text>
             <TextInput
@@ -301,13 +323,13 @@ export function CameraCapture() {
               onChangeText={setRentNpr}
               keyboardType="numeric"
               placeholder="e.g., 8500"
-              placeholderTextColor="#94a3b8"
-              className="rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              placeholderTextColor="#8E8484"
+              className="rounded-xl border border-[#EADDDD] bg-white px-3.5 py-2.5 text-sm text-[#242424]"
             />
           </View>
 
           <View className="gap-1.5">
-            <Text className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
+            <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
               Short Description / Amenities
             </Text>
             <TextInput
@@ -316,24 +338,20 @@ export function CameraCapture() {
               multiline
               numberOfLines={3}
               placeholder="e.g., 24/7 water, solar backup, Wi-Fi, bike parking"
-              placeholderTextColor="#94a3b8"
-              className="min-h-20 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              placeholderTextColor="#8E8484"
+              className="min-h-20 rounded-xl border border-[#EADDDD] bg-white px-3.5 py-2.5 text-sm text-[#242424]"
             />
           </View>
 
-          {submitError && (
-            <Text className="text-sm font-medium text-rose-600 dark:text-rose-400">
-              {submitError}
-            </Text>
-          )}
+          {submitError && <Text className="text-sm font-medium text-[#D64550]">{submitError}</Text>}
 
           <Pressable
             disabled={isSubmitting}
             onPress={() => void handlePublish()}
             className={`items-center rounded-xl py-3.5 ${
-              isSubmitting ? 'bg-emerald-800' : 'bg-emerald-600'
+              isSubmitting ? 'bg-[#881326]' : 'bg-[#A71930]'
             }`}>
-            <Text className="font-semibold text-white">
+            <Text className="text-sm font-bold text-white">
               {isSubmitting ? 'Publishing...' : 'Publish Verified Listing'}
             </Text>
           </Pressable>
@@ -344,29 +362,29 @@ export function CameraCapture() {
 
   return (
     <View className="gap-4">
-      <View className="h-96 overflow-hidden rounded-2xl bg-black">
+      <View className="h-80 overflow-hidden rounded-2xl border border-[#EADDDD] bg-black sm:h-96">
         <CameraView ref={cameraRef} style={{ flex: 1 }} facing={facing} />
       </View>
 
       {captureError && (
-        <Text className="text-center text-sm font-medium text-rose-600 dark:text-rose-400">
-          {captureError}
-        </Text>
+        <Text className="text-center text-sm font-medium text-[#D64550]">{captureError}</Text>
       )}
 
       <View
-        style={{ paddingBottom: Math.max(insets.bottom, 8) }}
-        className="flex-row items-center justify-center gap-4">
+        style={{ paddingBottom: Math.max(insets.bottom, 4) }}
+        className="flex-row items-center justify-center gap-3">
         <Pressable
           onPress={() => setFacing((prev) => (prev === 'back' ? 'front' : 'back'))}
-          className="rounded-xl bg-slate-800 px-4 py-3">
-          <Text className="font-semibold text-white">Flip Camera</Text>
+          className="rounded-xl border border-[#EADDDD] bg-white px-4 py-3">
+          <Text className="text-sm font-semibold text-[#242424]">Flip Camera</Text>
         </Pressable>
         <Pressable
           disabled={isCapturing}
           onPress={() => void handleCapture()}
-          className={`rounded-xl px-6 py-3 ${isCapturing ? 'bg-emerald-800' : 'bg-emerald-600'}`}>
-          <Text className="font-semibold text-white">
+          className={`flex-1 items-center rounded-xl px-6 py-3 ${
+            isCapturing ? 'bg-[#881326]' : 'bg-[#A71930]'
+          }`}>
+          <Text className="text-sm font-bold text-white">
             {isCapturing ? 'Locking GPS & Capturing...' : 'Capture & Lock GPS'}
           </Text>
         </Pressable>

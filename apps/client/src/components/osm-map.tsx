@@ -1,5 +1,5 @@
 import { Camera, Map, Marker } from '@maplibre/maplibre-react-native';
-import { Pressable, Text } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { getCampusLabel } from '@/lib/listings';
 import { formatPaisaToNpr } from '@/lib/money';
@@ -17,7 +17,7 @@ export function OsmMap({
   const campusLabel = getCampusLabel(selectedCampus);
 
   return (
-    <Pressable className="flex-1 overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800">
+    <Pressable className="flex-1 overflow-hidden rounded-2xl border border-[#EADDDD] bg-white">
       <Map mapStyle={OSM_MAP_STYLE} style={{ flex: 1 }}>
         <Camera
           initialViewState={{
@@ -35,16 +35,19 @@ export function OsmMap({
             onPress={() => onSelectListing?.(item)}>
             <Pressable
               onPress={() => onSelectListing?.(item)}
-              className="rounded-xl bg-emerald-600 px-2.5 py-1 shadow">
-              <Text className="text-xs font-bold text-white">
-                {formatPaisaToNpr(item.rentPaisa)}
-              </Text>
-              <Text className="text-[10px] text-emerald-100">
-                {item.maskedPhone}
-                {item.estimatedWalkMinutes && campusLabel
-                  ? ` · ~${item.estimatedWalkMinutes}m`
-                  : ''}
-              </Text>
+              className="flex-row items-center gap-1.5 rounded-full border border-white bg-[#A71930] px-2.5 py-1 shadow">
+              <View className="h-2 w-2 rounded-full bg-white" />
+              <View>
+                <Text className="text-xs font-bold text-white">
+                  {formatPaisaToNpr(item.rentPaisa)}
+                </Text>
+                <Text className="text-[10px] text-[#FCEBED]">
+                  {item.maskedPhone}
+                  {item.estimatedWalkMinutes && campusLabel
+                    ? ` · ~${item.estimatedWalkMinutes}m`
+                    : ''}
+                </Text>
+              </View>
             </Pressable>
           </Marker>
         ))}

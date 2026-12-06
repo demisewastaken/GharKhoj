@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import {
   Tabs,
   TabList,
@@ -9,6 +10,7 @@ import {
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BrandLogoPlaceholder } from '@/components/brand-logo-placeholder';
 import { useAuth } from '@/lib/auth';
 
 export default function AppTabs() {
@@ -44,12 +46,12 @@ export function TabButton({ children, isFocused, ref: _ref, ...props }: TabTrigg
   return (
     <Pressable {...props}>
       <View
-        className={`rounded-xl px-3.5 py-2 ${
-          isFocused ? 'bg-emerald-600' : 'bg-slate-200 dark:bg-slate-800'
+        className={`rounded-full px-4 py-2 ${
+          isFocused ? 'bg-[#A71930]' : 'bg-transparent'
         }`}>
         <Text
           className={`text-xs font-semibold sm:text-sm ${
-            isFocused ? 'text-white' : 'text-slate-700 dark:text-slate-200'
+            isFocused ? 'text-white' : 'text-[#242424]'
           }`}>
           {children}
         </Text>
@@ -60,17 +62,21 @@ export function TabButton({ children, isFocused, ref: _ref, ...props }: TabTrigg
 
 export function CustomTabList(props: TabListProps) {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
 
   return (
     <View
       {...props}
-      style={{ paddingTop: Math.max(insets.top, 12) }}
-      className="absolute top-0 left-0 right-0 z-10 items-center justify-center px-4 pb-2">
-      <View className="w-full max-w-4xl flex-row flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white/95 px-4 py-2.5 shadow-sm dark:border-slate-800 dark:bg-slate-900/95">
-        <Text className="mr-auto text-base font-bold text-slate-900 dark:text-white">
-          GharKhoj
-        </Text>
-        {props.children}
+      style={{
+        paddingTop: Math.max(insets.top, 10),
+        backgroundColor: 'rgba(255, 255, 255, 0.96)',
+      }}
+      className="absolute top-0 left-0 right-0 z-20 items-center border-b border-[#EADDDD] px-4 pb-2.5">
+      <View className="w-full max-w-4xl flex-row flex-wrap items-center justify-between gap-2">
+        <Pressable onPress={() => router.replace('/')} className="mr-auto py-0.5">
+          <BrandLogoPlaceholder size="sm" />
+        </Pressable>
+        <View className="flex-row flex-wrap items-center gap-1">{props.children}</View>
       </View>
     </View>
   );

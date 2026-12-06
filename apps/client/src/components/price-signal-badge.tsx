@@ -2,29 +2,32 @@ import { Text, View } from 'react-native';
 
 import type { PriceSignal } from '@/lib/listings';
 
-const SIGNAL_STYLES: Record<PriceSignal, { label: string; bg: string; text: string }> = {
+const SIGNAL_STYLES: Record<
+  PriceSignal,
+  { label: string; containerClass: string; textClass: string }
+> = {
   fair_price: {
     label: 'Fair Price',
-    bg: 'bg-sky-100 dark:bg-sky-950',
-    text: 'text-sky-700 dark:text-sky-300',
+    containerClass: 'border border-[#EADDDD] bg-[#F7F1F1]',
+    textClass: 'text-[#5C5454]',
   },
   great_deal: {
     label: 'Great Deal',
-    bg: 'bg-emerald-100 dark:bg-emerald-950',
-    text: 'text-emerald-700 dark:text-emerald-300',
+    containerClass: 'border border-[#F3D0D5] bg-[#FCEBED]',
+    textClass: 'text-[#A71930]',
   },
   unusually_low: {
     label: 'Unusually Low',
-    bg: 'bg-amber-100 dark:bg-amber-950',
-    text: 'text-amber-700 dark:text-amber-300',
+    containerClass: 'border border-[#F2D5B3] bg-[#FFF5E8]',
+    textClass: 'text-[#9A5210]',
   },
 };
 
 export function PriceSignalBadge({ signal }: { signal: PriceSignal }) {
   const style = SIGNAL_STYLES[signal];
   return (
-    <View className={`rounded-full px-2.5 py-0.5 ${style.bg}`}>
-      <Text className={`text-xs font-semibold ${style.text}`}>{style.label}</Text>
+    <View className={`rounded-full px-2.5 py-1 ${style.containerClass}`}>
+      <Text className={`text-[11px] font-semibold ${style.textClass}`}>{style.label}</Text>
     </View>
   );
 }

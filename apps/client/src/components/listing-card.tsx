@@ -4,12 +4,12 @@ import { Image, Linking, Pressable, Text, View } from 'react-native';
 
 import { PriceSignalBadge } from '@/components/price-signal-badge';
 import { useAuth } from '@/lib/auth';
+import { getListingImageSource } from '@/lib/listing-placeholders';
 import {
   type CampusId,
   formatCategoryLabel,
   getCampusLabel,
   requestOwnerCall,
-  resolvePhotoUrl,
   type RoomListing,
 } from '@/lib/listings';
 import { formatPaisaToNpr } from '@/lib/money';
@@ -26,7 +26,7 @@ export function ListingCard({
   const [calling, setCalling] = useState(false);
   const [callError, setCallError] = useState<string | null>(null);
 
-  const imageUri = resolvePhotoUrl(listing.photoUrl);
+  const { source: imageSource } = getListingImageSource(listing);
   const campusLabel = getCampusLabel(selectedCampus);
 
   function openDetail() {
@@ -59,71 +59,80 @@ export function ListingCard({
   return (
     <Pressable
       onPress={openDetail}
-      className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-      {imageUri && (
-        <Image source={{ uri: imageUri }} className="h-48 w-full bg-slate-800" resizeMode="cover" />
-      )}
-      <View className="p-5">
-        <View className="mb-2 flex-row flex-wrap items-center gap-2">
-          <View className="rounded-full bg-emerald-100 px-2.5 py-0.5 dark:bg-emerald-950">
-            <Text className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-              {formatCategoryLabel(listing.category)}
-            </Text>
-          </View>
-          <View className="rounded-full bg-slate-100 px-2.5 py-0.5 dark:bg-slate-800">
-            <Text className="text-xs font-medium text-slate-700 dark:text-slate-300">
-              Live GPS Verified
-            </Text>
-          </View>
-          <PriceSignalBadge signal={listing.priceSignal} />
+      className="overflow-hidden rounded-2xl border border-[#EADDDD] bg-white p-3.5 shadow-sm sm:p-4">
+      <View className="flex-col gap-4 sm:flex-row">
+        {/* Left: Property Photo Thumbnail */}
+        <View className="h-48 w-full overflow-hidden rounded-xl border border-[#F0E6E6] bg-[#FAF6F6] sm:h-48 sm:w-56 md:w-64">
+          <Image source={imageSource} className="h-full w-full" resizeMode="cover" />
         </View>
 
-        <Text className="text-base font-bold text-slate-900 dark:text-white">{listing.title}</Text>
-        <Text className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-          {listing.municipality} · {listing.toleLandmark}
-        </Text>
+        {/* Right: Listing Details */}
+        <View className="flex-1 justify-between gap-2.5">
+          <View className="gap-1.5">
+            <View className="flex-row flex-wrap items-center gap-1.5">
+              <View className="rounded-full bg-[#FCEBED] px-2.5 py-1">
+                <Text className="text-[11px] font-semibold text-[#A71930]">
+                  {formatCategoryLabel(listing.category)}
+                </Text>
+              </View>
+              <View className="rounded-full border border-[#EADDDD] bg-[#FAF6F6] px-2.5 py-1">
+                <Text className="text-[11px] font-semibold text-[#242424]">
+                  ✓ Live GPS Verified
+                </Text>
+              </View>
+              <PriceSignalBadge signal={listing.priceSignal} />
+            </View>
 
-        {listing.estimatedWalkMinutes !== null && campusLabel && (
-          <Text className="mt-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-            ~{listing.estimatedWalkMinutes} min walk to {campusLabel}
-          </Text>
-        )}
-
-        {listing.description ? (
-          <Text className="mt-2.5 text-sm text-slate-600 dark:text-slate-300" numberOfLines={2}>
-            {listing.description}
-          </Text>
-        ) : null}
-
-        <View className="mt-4 flex-row items-center justify-between border-t border-slate-100 pt-3.5 dark:border-slate-800">
-          <View>
-            <Text className="text-xs text-slate-500 dark:text-slate-400">Monthly Rent</Text>
-            <Text className="text-lg font-bold text-slate-900 dark:text-white">
-              {formatPaisaToNpr(listing.rentPaisa)}
+            <Text className="mt-0.5 text-base font-bold leading-snug text-[#242424] sm:text-lg">
+              {listing.title}
             </Text>
-            <Text className="text-xs text-slate-500 dark:text-slate-400">
-              Owner: {listing.maskedPhone}
-            </Text>
+
+            <View className="flex-row items-center gap-1.5">
+              <View className="h-2 w-2 rounded-full bg-[#A71930]" />
+              <Text className="flex-1 text-xs font-medium text-[#5C5454] sm:text-sm" numberOfLines={1}>
+                {listing.municipality} · {listing.toleLandmark}
+              </Text>
+            </View>
+
+            {listing.estimatedWalkMinutes !== null && campusLabel && (
+              <Text className="text-xs font-semibold text-[#A71930]">
+                ~{listing.estimatedWalkMinutes} min walk to {campusLabel}
+              </Text>
+            )}
+
+            {listing.description ? (
+              <Text className="text-xs leading-5 text-[#5C5454] sm:text-sm" numberOfLines={2}>
+                {listing.description}
+              </Text>
+            ) : null}
           </View>
 
-          <Pressable
-            disabled={calling}
-            onPress={(e) => {
-              e.stopPropagation();
-              void handleCallOwner();
-            }}
-            className={`rounded-xl px-4 py-2.5 ${calling ? 'bg-emerald-800' : 'bg-emerald-600'}`}>
-            <Text className="text-sm font-semibold text-white">
-              {calling ? 'Dialing...' : token ? 'Call Owner' : 'Verify to Call'}
-            </Text>
-          </Pressable>
-        </View>
+          <View className="mt-1 flex-row items-end justify-between border-t border-[#F0E6E6] pt-3">
+            <View>
+              <Text className="text-[11px] font-medium text-[#5C5454]">Monthly Rent</Text>
+              <Text className="text-lg font-extrabold text-[#A71930] sm:text-xl">
+                {formatPaisaToNpr(listing.rentPaisa)}
+              </Text>
+              <Text className="text-xs text-[#5C5454]">Owner: {listing.maskedPhone}</Text>
+            </View>
 
-        {callError && (
-          <Text className="mt-2 text-xs font-medium text-rose-600 dark:text-rose-400">
-            {callError}
-          </Text>
-        )}
+            <Pressable
+              disabled={calling}
+              onPress={(e) => {
+                e.stopPropagation();
+                void handleCallOwner();
+              }}
+              className={`rounded-xl px-4 py-2.5 ${
+                calling ? 'bg-[#881326]' : 'bg-[#A71930]'
+              }`}>
+              <Text className="text-xs font-semibold text-white sm:text-sm">
+                {calling ? 'Dialing...' : token ? 'Call Owner' : 'Verify to Call'}
+              </Text>
+            </Pressable>
+          </View>
+
+          {callError && <Text className="text-xs font-medium text-[#D64550]">{callError}</Text>}
+        </View>
       </View>
     </Pressable>
   );

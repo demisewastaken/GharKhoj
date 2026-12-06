@@ -1,17 +1,18 @@
 import { NativeTabs } from 'expo-router/native-tabs';
-import { useColorScheme } from 'react-native';
 
-import { Colors } from '@/constants/theme';
+import { BrandPalette } from '@/constants/theme';
 
 export default function AppTabs() {
-  const scheme = useColorScheme();
-  const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
-
   return (
     <NativeTabs
-      backgroundColor={colors.background}
-      indicatorColor={colors.backgroundElement}
-      labelStyle={{ selected: { color: colors.text } }}>
+      backgroundColor={BrandPalette.white}
+      indicatorColor={BrandPalette.blush}
+      tintColor={BrandPalette.burgundy}
+      iconColor={{ default: BrandPalette.muted, selected: BrandPalette.burgundy }}
+      labelStyle={{
+        default: { color: BrandPalette.muted },
+        selected: { color: BrandPalette.burgundy },
+      }}>
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>Listings</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
@@ -45,7 +46,7 @@ export default function AppTabs() {
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="login">
-        <NativeTabs.Trigger.Label>Verify</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>Account</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           src={require('@/assets/images/tabIcons/explore.png')}
           renderingMode="template"

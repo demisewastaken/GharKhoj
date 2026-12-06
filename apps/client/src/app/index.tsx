@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { InstallAppBanner } from '@/components/install-app-banner';
@@ -23,6 +23,54 @@ import { parseNprToPaisa } from '@/lib/money';
 
 type CategoryFilter = 'all' | ListingCategory;
 type ApiConnectionState = 'connecting' | 'online' | 'offline';
+
+function HeroMountainSilhouette() {
+  return (
+    <View
+      pointerEvents="none"
+      className="absolute right-0 bottom-0 top-0 w-72 overflow-hidden opacity-85">
+      {/* Distant soft blush ridge */}
+      <View
+        style={{
+          position: 'absolute',
+          right: -28,
+          bottom: -68,
+          width: 210,
+          height: 210,
+          backgroundColor: '#F7DADE',
+          transform: [{ rotate: '45deg' }],
+          borderRadius: 12,
+        }}
+      />
+      {/* Mid Himalayan peak */}
+      <View
+        style={{
+          position: 'absolute',
+          right: 76,
+          bottom: -86,
+          width: 170,
+          height: 170,
+          backgroundColor: '#FBE5E8',
+          transform: [{ rotate: '45deg' }],
+          borderRadius: 10,
+        }}
+      />
+      {/* Foreground subtle ridge */}
+      <View
+        style={{
+          position: 'absolute',
+          right: -64,
+          bottom: -96,
+          width: 160,
+          height: 160,
+          backgroundColor: '#F2C7CE',
+          transform: [{ rotate: '45deg' }],
+          borderRadius: 10,
+        }}
+      />
+    </View>
+  );
+}
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -92,207 +140,245 @@ export default function HomeScreen() {
     };
   }, [activeFilters]);
 
+  const heroGradientStyle =
+    Platform.OS === 'web'
+      ? ({
+          backgroundImage: 'linear-gradient(120deg, #FFFFFF 0%, #FFF9FA 52%, #FCEBED 100%)',
+        } as object)
+      : { backgroundColor: '#FFF9FA' };
+
   return (
     <View
-      className="flex-1 bg-slate-50 dark:bg-slate-950"
+      className="flex-1 bg-[#FAF6F6]"
       style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
-      <ScrollView className="flex-1" contentContainerClassName="items-center px-4 pt-20 pb-12">
+      <ScrollView
+        className="flex-1"
+        contentContainerClassName={`items-center px-4 pb-12 ${
+          Platform.OS === 'web' ? 'pt-24' : 'pt-4'
+        }`}>
         <View className="w-full max-w-4xl gap-5">
-          <View className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-            <Text className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-              GharKhoj
-            </Text>
-            <Text className="mt-0.5 text-xs font-bold tracking-widest text-emerald-600 dark:text-emerald-400">
-              FIND YOUR PLACE. FIND YOUR HOME.
-            </Text>
-            <Text className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-              Verified Rooms, Flats &amp; Hostels across Nepal with live GPS camera proof and
-              anti-fraud price benchmarks.
-            </Text>
-            <View className="mt-4 flex-row flex-wrap items-center gap-3">
-              <View className="flex-row items-center gap-2">
-                <View
-                  className={`h-2.5 w-2.5 rounded-full ${
-                    apiStatus === 'online' ? 'bg-emerald-500' : 'bg-amber-500'
-                  }`}
-                />
-                <Text className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                  {apiStatus === 'online'
-                    ? 'API: connected'
-                    : isConnectingListings || apiStatus === 'connecting'
-                      ? 'Connecting to live server...'
-                      : 'API: offline'}
-                </Text>
+          {/* Hero Banner Card */}
+          <View
+            style={heroGradientStyle}
+            className="relative overflow-hidden rounded-2xl border border-[#EADDDD] bg-white p-6 shadow-sm sm:p-7">
+            <HeroMountainSilhouette />
+            <View className="relative z-10 max-w-xl">
+              <Text className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+                <Text style={{ color: '#242424' }}>Ghar</Text>
+                <Text style={{ color: '#A71930' }}>Khoj</Text>
+              </Text>
+              <Text className="mt-1 text-xs font-extrabold tracking-widest">
+                <Text style={{ color: '#242424' }}>FIND YOUR PLACE. </Text>
+                <Text style={{ color: '#A71930' }}>FIND YOUR HOME.</Text>
+              </Text>
+              <Text className="mt-2.5 text-sm leading-5 text-[#5C5454]">
+                Verified Rooms, Flats &amp; Hostels across Nepal with live GPS camera proof and
+                anti-fraud price benchmarks.
+              </Text>
+
+              <View className="mt-4 flex-row flex-wrap items-center gap-2.5">
+                <View className="flex-row items-center gap-2">
+                  <View
+                    className={`h-2.5 w-2.5 rounded-full ${
+                      apiStatus === 'online'
+                        ? 'bg-[#A71930]'
+                        : isConnectingListings || apiStatus === 'connecting'
+                          ? 'bg-[#D64550]'
+                          : 'bg-[#9A5210]'
+                    }`}
+                  />
+                  <Text className="text-xs font-semibold text-[#242424]">
+                    {apiStatus === 'online'
+                      ? 'API: online'
+                      : isConnectingListings || apiStatus === 'connecting'
+                        ? 'Connecting to live server...'
+                        : 'API: offline'}
+                  </Text>
+                </View>
+
+                {!isConnectingListings && (
+                  <Text className="text-xs text-[#5C5454]">
+                    |{' '}
+                    {usingFallback
+                      ? 'Showing sample Nepal listings'
+                      : `Showing ${listings.length} verified Nepal listings`}
+                  </Text>
+                )}
               </View>
-              {!isConnectingListings && usingFallback && (
-                <Text className="text-xs text-slate-500 dark:text-slate-400">
-                  Showing 12 offline Nepal listings
-                </Text>
-              )}
             </View>
           </View>
 
           <InstallAppBanner />
 
-          {/* Top Category Segmented Control */}
-          <View className="flex-row rounded-2xl border border-slate-200 bg-white p-1.5 dark:border-slate-800 dark:bg-slate-900">
+          {/* Category Segmented Control */}
+          <View className="flex-row rounded-2xl border border-[#EADDDD] bg-white p-1.5 shadow-sm">
             {(
               [
                 { id: 'all', label: 'All' },
                 { id: 'room_flat', label: 'Room / Flat' },
                 { id: 'hostel', label: 'Hostel' },
               ] as const
-            ).map((pill) => (
-              <Pressable
-                key={pill.id}
-                onPress={() => setCategory(pill.id)}
-                className={`flex-1 items-center rounded-xl py-2.5 ${
-                  category === pill.id ? 'bg-emerald-600' : ''
-                }`}>
-                <Text
-                  className={`text-sm font-semibold ${
-                    category === pill.id ? 'text-white' : 'text-slate-700 dark:text-slate-200'
+            ).map((pill) => {
+              const active = category === pill.id;
+              return (
+                <Pressable
+                  key={pill.id}
+                  onPress={() => setCategory(pill.id)}
+                  className={`flex-1 items-center rounded-xl py-2.5 ${
+                    active ? 'bg-[#A71930]' : 'bg-transparent'
                   }`}>
-                  {pill.label}
-                </Text>
-              </Pressable>
-            ))}
+                  <Text
+                    className={`text-sm font-semibold ${
+                      active ? 'text-white' : 'text-[#242424]'
+                    }`}>
+                    {pill.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
 
-          {/* Smart Search & Commute Filter Bar */}
-          <View className="gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+          {/* Search & Filter Controls */}
+          <View className="gap-4 rounded-2xl border border-[#EADDDD] bg-white p-4 shadow-sm sm:p-5">
             <View className="flex-row flex-wrap gap-3">
               <TextInput
                 value={searchQuery}
                 onChangeText={setSearchQuery}
-                placeholder="Search title or tole (e.g., Pulchowk, Baneshwor)..."
-                placeholderTextColor="#94a3b8"
-                className="min-w-[220px] flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                placeholder="Search title or location (e.g., Pulchowk, Baneshwor)..."
+                placeholderTextColor="#8E8484"
+                className="min-w-[220px] flex-1 rounded-xl border border-[#EADDDD] bg-[#FAF6F6] px-4 py-2.5 text-sm text-[#242424]"
               />
               <TextInput
                 value={maxBudgetNpr}
                 onChangeText={setMaxBudgetNpr}
                 keyboardType="numeric"
                 placeholder="Max Budget (Rs.)"
-                placeholderTextColor="#94a3b8"
-                className="w-40 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                placeholderTextColor="#8E8484"
+                className="w-44 rounded-xl border border-[#EADDDD] bg-[#FAF6F6] px-4 py-2.5 text-sm text-[#242424]"
               />
             </View>
 
             {/* Municipality */}
-            <View className="gap-1.5">
-              <Text className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
+            <View className="gap-2">
+              <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
                 Municipality
               </Text>
               <View className="flex-row flex-wrap gap-2">
                 <Pressable
                   onPress={() => setMunicipality(undefined)}
-                  className={`rounded-xl px-3 py-1.5 ${
+                  className={`rounded-full border px-3.5 py-1.5 ${
                     municipality === undefined
-                      ? 'bg-emerald-600'
-                      : 'bg-slate-100 dark:bg-slate-800'
+                      ? 'border-[#A71930] bg-[#A71930]'
+                      : 'border-[#EADDDD] bg-white'
                   }`}>
                   <Text
                     className={`text-xs font-semibold ${
-                      municipality === undefined
-                        ? 'text-white'
-                        : 'text-slate-700 dark:text-slate-300'
+                      municipality === undefined ? 'text-white' : 'text-[#242424]'
                     }`}>
                     All Cities
                   </Text>
                 </Pressable>
-                {MUNICIPALITIES.map((city) => (
-                  <Pressable
-                    key={city}
-                    onPress={() => setMunicipality(municipality === city ? undefined : city)}
-                    className={`rounded-xl px-3 py-1.5 ${
-                      municipality === city
-                        ? 'bg-emerald-600'
-                        : 'bg-slate-100 dark:bg-slate-800'
-                    }`}>
-                    <Text
-                      className={`text-xs font-semibold ${
-                        municipality === city
-                          ? 'text-white'
-                          : 'text-slate-700 dark:text-slate-300'
+                {MUNICIPALITIES.map((city) => {
+                  const selected = municipality === city;
+                  return (
+                    <Pressable
+                      key={city}
+                      onPress={() => setMunicipality(selected ? undefined : city)}
+                      className={`rounded-full border px-3.5 py-1.5 ${
+                        selected
+                          ? 'border-[#A71930] bg-[#A71930]'
+                          : 'border-[#EADDDD] bg-white'
                       }`}>
-                      {city}
-                    </Text>
-                  </Pressable>
-                ))}
+                      <Text
+                        className={`text-xs font-semibold ${
+                          selected ? 'text-white' : 'text-[#242424]'
+                        }`}>
+                        {city}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
             </View>
 
-            {/* Near College + Walk Time */}
-            <View className="gap-1.5">
-              <Text className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
+            {/* Near College & Walk Time */}
+            <View className="gap-2">
+              <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
                 Near College &amp; Walk Time
               </Text>
               <View className="flex-row flex-wrap items-center gap-2">
                 <Pressable
-                  onPress={() => setCampus(undefined)}
-                  className={`rounded-xl px-3 py-1.5 ${
+                  onPress={() => {
+                    setCampus(undefined);
+                    setMaxWalkMinutes(undefined);
+                  }}
+                  className={`rounded-full border px-3.5 py-1.5 ${
                     campus === undefined
-                      ? 'bg-emerald-600'
-                      : 'bg-slate-100 dark:bg-slate-800'
+                      ? 'border-[#A71930] bg-[#A71930]'
+                      : 'border-[#EADDDD] bg-white'
                   }`}>
                   <Text
                     className={`text-xs font-semibold ${
-                      campus === undefined
-                        ? 'text-white'
-                        : 'text-slate-700 dark:text-slate-300'
+                      campus === undefined ? 'text-white' : 'text-[#242424]'
                     }`}>
                     Any College
                   </Text>
                 </Pressable>
-                {CAMPUSES.map((c) => (
-                  <Pressable
-                    key={c.id}
-                    onPress={() => setCampus(campus === c.id ? undefined : c.id)}
-                    className={`rounded-xl px-3 py-1.5 ${
-                      campus === c.id ? 'bg-emerald-600' : 'bg-slate-100 dark:bg-slate-800'
-                    }`}>
-                    <Text
-                      className={`text-xs font-semibold ${
-                        campus === c.id ? 'text-white' : 'text-slate-700 dark:text-slate-300'
+                {CAMPUSES.map((c) => {
+                  const selected = campus === c.id;
+                  return (
+                    <Pressable
+                      key={c.id}
+                      onPress={() => setCampus(selected ? undefined : c.id)}
+                      className={`rounded-full border px-3.5 py-1.5 ${
+                        selected
+                          ? 'border-[#A71930] bg-[#A71930]'
+                          : 'border-[#EADDDD] bg-white'
                       }`}>
-                      {c.label}
-                    </Text>
-                  </Pressable>
-                ))}
+                      <Text
+                        className={`text-xs font-semibold ${
+                          selected ? 'text-white' : 'text-[#242424]'
+                        }`}>
+                        {c.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
 
               {campus && (
                 <View className="mt-1 flex-row items-center gap-2">
-                  <Text className="text-xs text-slate-500 dark:text-slate-400">Max walk:</Text>
-                  {([10, 20, 30] as const).map((mins) => (
-                    <Pressable
-                      key={mins}
-                      onPress={() => setMaxWalkMinutes(maxWalkMinutes === mins ? undefined : mins)}
-                      className={`rounded-lg px-2.5 py-1 ${
-                        maxWalkMinutes === mins
-                          ? 'bg-emerald-600'
-                          : 'bg-slate-100 dark:bg-slate-800'
-                      }`}>
-                      <Text
-                        className={`text-xs font-semibold ${
-                          maxWalkMinutes === mins
-                            ? 'text-white'
-                            : 'text-slate-700 dark:text-slate-300'
+                  <Text className="text-xs font-medium text-[#5C5454]">Max walk:</Text>
+                  {([10, 20, 30] as const).map((mins) => {
+                    const selected = maxWalkMinutes === mins;
+                    return (
+                      <Pressable
+                        key={mins}
+                        onPress={() => setMaxWalkMinutes(selected ? undefined : mins)}
+                        className={`rounded-full border px-3 py-1 ${
+                          selected
+                            ? 'border-[#A71930] bg-[#A71930]'
+                            : 'border-[#EADDDD] bg-white'
                         }`}>
-                        {mins}m
-                      </Text>
-                    </Pressable>
-                  ))}
+                        <Text
+                          className={`text-xs font-semibold ${
+                            selected ? 'text-white' : 'text-[#242424]'
+                          }`}>
+                          {mins}m
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
                 </View>
               )}
             </View>
           </View>
 
+          {/* Listings Feed */}
           <View className="gap-4">
             {listings.length === 0 ? (
-              <View className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-                <Text className="text-center text-sm text-slate-600 dark:text-slate-300">
+              <View className="rounded-2xl border border-[#EADDDD] bg-white p-8">
+                <Text className="text-center text-sm text-[#5C5454]">
                   No rooms or hostels matched your filters. Try adjusting walk time or budget.
                 </Text>
               </View>
@@ -304,7 +390,7 @@ export default function HomeScreen() {
           </View>
 
           <Pressable onPress={() => router.push('/privacy')} className="items-center pt-2">
-            <Text className="text-xs font-medium text-slate-500 underline dark:text-slate-400">
+            <Text className="text-xs font-medium text-[#5C5454] underline">
               Privacy Policy &amp; Data Safety
             </Text>
           </Pressable>

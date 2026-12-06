@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OsmMap } from '@/components/osm-map';
@@ -58,30 +58,35 @@ export default function ExploreMapScreen() {
 
   return (
     <View
-      className="flex-1 bg-slate-50 dark:bg-slate-950"
+      className="flex-1 bg-[#FAF6F6]"
       style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
-      <View className="flex-1 items-center px-4 pt-20 pb-8">
-        <View className="w-full max-w-4xl flex-1 gap-3">
-          <View className="flex-row flex-wrap items-center justify-between gap-2">
-            <View>
-              <Text className="text-xl font-bold text-slate-900 dark:text-white">
+      <View
+        className={`flex-1 items-center px-4 pb-6 ${Platform.OS === 'web' ? 'pt-24' : 'pt-4'}`}>
+        <View className="w-full max-w-4xl flex-1 gap-3.5">
+          <View className="flex-row flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#EADDDD] bg-white p-4 shadow-sm">
+            <View className="flex-1">
+              <Text className="text-xl font-bold text-[#242424]">
                 GharKhoj OpenStreetMap Explorer
               </Text>
-              <Text className="text-sm text-slate-600 dark:text-slate-300">
+              <Text className="mt-0.5 text-xs text-[#5C5454] sm:text-sm">
                 {apiStatus === 'connecting'
                   ? 'Connecting to live server...'
-                  : 'Tap any verified pin to view details, walk time & owner contact.'}
+                  : 'Tap any verified burgundy pin to view details, walk time & owner contact.'}
               </Text>
             </View>
-            <View className="flex-row items-center gap-1.5 rounded-full bg-white px-3 py-1 dark:bg-slate-900">
+            <View className="flex-row items-center gap-2 rounded-full border border-[#EADDDD] bg-[#FAF6F6] px-3 py-1.5">
               <View
                 className={`h-2 w-2 rounded-full ${
-                  apiStatus === 'online' ? 'bg-emerald-500' : 'bg-amber-500'
+                  apiStatus === 'online'
+                    ? 'bg-[#A71930]'
+                    : apiStatus === 'connecting'
+                      ? 'bg-[#D64550]'
+                      : 'bg-[#9A5210]'
                 }`}
               />
-              <Text className="text-xs font-medium text-slate-700 dark:text-slate-300">
+              <Text className="text-xs font-semibold text-[#242424]">
                 {apiStatus === 'online'
-                  ? 'API: connected'
+                  ? 'API: online'
                   : apiStatus === 'connecting'
                     ? 'Connecting...'
                     : 'API: offline'}
@@ -96,69 +101,75 @@ export default function ExploreMapScreen() {
                 { id: 'room_flat', label: 'Room / Flat' },
                 { id: 'hostel', label: 'Hostel' },
               ] as const
-            ).map((opt) => (
-              <Pressable
-                key={opt.id}
-                onPress={() => setCategory(opt.id)}
-                className={`rounded-xl px-3 py-1.5 ${
-                  category === opt.id ? 'bg-emerald-600' : 'bg-white dark:bg-slate-900'
-                }`}>
-                <Text
-                  className={`text-xs font-semibold ${
-                    category === opt.id ? 'text-white' : 'text-slate-700 dark:text-slate-200'
+            ).map((opt) => {
+              const active = category === opt.id;
+              return (
+                <Pressable
+                  key={opt.id}
+                  onPress={() => setCategory(opt.id)}
+                  className={`rounded-full border px-3.5 py-1.5 ${
+                    active ? 'border-[#A71930] bg-[#A71930]' : 'border-[#EADDDD] bg-white'
                   }`}>
-                  {opt.label}
-                </Text>
-              </Pressable>
-            ))}
+                  <Text
+                    className={`text-xs font-semibold ${active ? 'text-white' : 'text-[#242424]'}`}>
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
 
             <Pressable
-              onPress={() => setCampus(undefined)}
-              className={`rounded-xl px-3 py-1.5 ${
-                campus === undefined ? 'bg-emerald-600' : 'bg-white dark:bg-slate-900'
+              onPress={() => {
+                setCampus(undefined);
+                setMaxWalkMinutes(undefined);
+              }}
+              className={`rounded-full border px-3.5 py-1.5 ${
+                campus === undefined
+                  ? 'border-[#A71930] bg-[#A71930]'
+                  : 'border-[#EADDDD] bg-white'
               }`}>
               <Text
                 className={`text-xs font-semibold ${
-                  campus === undefined ? 'text-white' : 'text-slate-700 dark:text-slate-200'
+                  campus === undefined ? 'text-white' : 'text-[#242424]'
                 }`}>
                 Any College
               </Text>
             </Pressable>
 
-            {CAMPUSES.map((c) => (
-              <Pressable
-                key={c.id}
-                onPress={() => setCampus(campus === c.id ? undefined : c.id)}
-                className={`rounded-xl px-3 py-1.5 ${
-                  campus === c.id ? 'bg-slate-900 dark:bg-white' : 'bg-white dark:bg-slate-900'
-                }`}>
-                <Text
-                  className={`text-xs font-semibold ${
-                    campus === c.id
-                      ? 'text-white dark:text-slate-900'
-                      : 'text-slate-700 dark:text-slate-200'
-                  }`}>
-                  Near {c.label}
-                </Text>
-              </Pressable>
-            ))}
-
-            {campus &&
-              ([10, 20, 30] as const).map((mins) => (
+            {CAMPUSES.map((c) => {
+              const active = campus === c.id;
+              return (
                 <Pressable
-                  key={mins}
-                  onPress={() => setMaxWalkMinutes(maxWalkMinutes === mins ? undefined : mins)}
-                  className={`rounded-xl px-2.5 py-1.5 ${
-                    maxWalkMinutes === mins ? 'bg-emerald-600' : 'bg-white dark:bg-slate-900'
+                  key={c.id}
+                  onPress={() => setCampus(active ? undefined : c.id)}
+                  className={`rounded-full border px-3.5 py-1.5 ${
+                    active ? 'border-[#A71930] bg-[#A71930]' : 'border-[#EADDDD] bg-white'
                   }`}>
                   <Text
-                    className={`text-xs font-semibold ${
-                      maxWalkMinutes === mins ? 'text-white' : 'text-slate-700 dark:text-slate-200'
-                    }`}>
-                    {mins}m
+                    className={`text-xs font-semibold ${active ? 'text-white' : 'text-[#242424]'}`}>
+                    Near {c.label}
                   </Text>
                 </Pressable>
-              ))}
+              );
+            })}
+
+            {campus &&
+              ([10, 20, 30] as const).map((mins) => {
+                const active = maxWalkMinutes === mins;
+                return (
+                  <Pressable
+                    key={mins}
+                    onPress={() => setMaxWalkMinutes(active ? undefined : mins)}
+                    className={`rounded-full border px-3 py-1.5 ${
+                      active ? 'border-[#A71930] bg-[#A71930]' : 'border-[#EADDDD] bg-white'
+                    }`}>
+                    <Text
+                      className={`text-xs font-semibold ${active ? 'text-white' : 'text-[#242424]'}`}>
+                      {mins}m
+                    </Text>
+                  </Pressable>
+                );
+              })}
           </View>
 
           <OsmMap

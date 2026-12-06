@@ -46,19 +46,19 @@ export function OsmMap({
     const markers = listings.map((item) => {
       const walkText =
         item.estimatedWalkMinutes !== null && campusLabel
-          ? `<div style="font-size:11px;color:#059669;font-weight:600;">~${item.estimatedWalkMinutes} min walk to ${campusLabel}</div>`
+          ? `<div style="font-size:11px;color:#A71930;font-weight:600;margin-top:2px;">~${item.estimatedWalkMinutes} min walk to ${campusLabel}</div>`
           : '';
 
       const popupNode = document.createElement('div');
       popupNode.style.fontFamily = 'sans-serif';
-      popupNode.style.color = '#0f172a';
+      popupNode.style.color = '#242424';
       popupNode.innerHTML = `
-        <div style="font-size:11px;color:#059669;font-weight:700;">${formatCategoryLabel(item.category)} · Live GPS Verified</div>
-        <strong>${item.title}</strong><br/>
-        <span style="font-size:12px;">${item.municipality} · ${item.toleLandmark}</span><br/>
+        <div style="font-size:11px;color:#A71930;font-weight:700;">${formatCategoryLabel(item.category)} · Live GPS Verified</div>
+        <strong style="color:#242424;">${item.title}</strong><br/>
+        <span style="font-size:12px;color:#5C5454;">${item.municipality} · ${item.toleLandmark}</span><br/>
         ${walkText}
-        <div style="margin-top:4px;font-weight:700;">${formatPaisaToNpr(item.rentPaisa)}/mo · ${item.maskedPhone}</div>
-        <button data-detail="1" style="margin-top:6px;background:#059669;color:#fff;border:none;border-radius:6px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;">View Details</button>
+        <div style="margin-top:4px;font-weight:700;color:#A71930;">${formatPaisaToNpr(item.rentPaisa)}/mo <span style="color:#5C5454;font-weight:500;">· ${item.maskedPhone}</span></div>
+        <button data-detail="1" style="margin-top:8px;background:#A71930;color:#fff;border:none;border-radius:8px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;">View Details</button>
       `;
 
       const detailBtn = popupNode.querySelector('[data-detail="1"]');
@@ -68,7 +68,7 @@ export function OsmMap({
 
       const popup = new maplibregl.Popup({ offset: 18 }).setDOMContent(popupNode);
 
-      return new maplibregl.Marker({ color: '#059669' })
+      return new maplibregl.Marker({ color: '#A71930' })
         .setLngLat([item.longitude, item.latitude])
         .setPopup(popup)
         .addTo(map);
@@ -81,7 +81,7 @@ export function OsmMap({
   }, [listings, selectedCampus, centerLng, centerLat, zoom]);
 
   return (
-    <View className="flex-1 overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800">
+    <View className="flex-1 overflow-hidden rounded-2xl border border-[#EADDDD] bg-white shadow-sm">
       <div ref={containerRef} style={{ width: '100%', height: '100%', minHeight: 420 }} />
     </View>
   );

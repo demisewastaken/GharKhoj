@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BrandLogoPlaceholder } from '@/components/brand-logo-placeholder';
 import { InstallAppBanner } from '@/components/install-app-banner';
 import { useAuth } from '@/lib/auth';
 
@@ -111,64 +112,62 @@ export default function LoginScreen() {
   if (user) {
     return (
       <View
-        className="flex-1 bg-slate-50 dark:bg-slate-950"
+        className="flex-1 bg-[#FAF6F6]"
         style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
-        <ScrollView className="flex-1" contentContainerClassName="items-center px-4 pt-20 pb-12">
-          <View className="w-full max-w-md gap-5 rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-            <View className="gap-1">
-              <Text className="text-xs font-semibold uppercase text-emerald-600">
-                WhatsApp Verified Account
-              </Text>
-              <Text className="text-xl font-bold text-slate-900 dark:text-white">
+        <ScrollView
+          className="flex-1"
+          contentContainerClassName={`items-center px-4 pb-12 ${
+            Platform.OS === 'web' ? 'pt-24' : 'pt-6'
+          }`}>
+          <View className="w-full max-w-md gap-5 rounded-2xl border border-[#EADDDD] bg-white p-6 shadow-sm">
+            <View className="gap-1.5">
+              <View className="self-start rounded-full bg-[#FCEBED] px-3 py-1">
+                <Text className="text-[11px] font-bold uppercase tracking-wide text-[#A71930]">
+                  WhatsApp Verified Account
+                </Text>
+              </View>
+              <Text className="mt-1 text-xl font-bold text-[#242424]">
                 {user.fullName ?? 'Verified GharKhoj User'}
               </Text>
-              <Text className="text-sm text-slate-600 dark:text-slate-300">
-                Verified Phone: {user.maskedPhone}
-              </Text>
+              <Text className="text-sm text-[#5C5454]">Verified Phone: {user.maskedPhone}</Text>
             </View>
 
             <View className="flex-row gap-3">
               <Pressable
                 onPress={() => router.push('/capture')}
-                className="flex-1 items-center rounded-xl bg-emerald-600 py-3">
+                className="flex-1 items-center rounded-xl bg-[#A71930] py-3">
                 <Text className="text-sm font-semibold text-white">Post Room</Text>
               </Pressable>
               <Pressable
                 onPress={() => router.push('/my-listings')}
-                className="flex-1 items-center rounded-xl border border-slate-300 py-3 dark:border-slate-700">
-                <Text className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                  My Listings
-                </Text>
+                className="flex-1 items-center rounded-xl border border-[#EADDDD] bg-white py-3">
+                <Text className="text-sm font-semibold text-[#242424]">My Listings</Text>
               </Pressable>
             </View>
 
             <Pressable
               onPress={() => void logout()}
-              className="items-center rounded-xl bg-slate-200 py-3 dark:bg-slate-800">
-              <Text className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                Sign Out
-              </Text>
+              className="items-center rounded-xl border border-[#EADDDD] bg-[#FAF6F6] py-3">
+              <Text className="text-sm font-semibold text-[#242424]">Sign Out</Text>
             </Pressable>
 
-            <View className="border-t border-slate-100 pt-4 dark:border-slate-800">
+            <View className="border-t border-[#F0E6E6] pt-4">
               {confirmingDelete ? (
-                <View className="gap-3 rounded-xl bg-rose-50 p-3.5 dark:bg-rose-950/50">
-                  <Text className="text-xs font-medium text-rose-800 dark:text-rose-200">
+                <View className="gap-3 rounded-xl border border-[#F3D0D5] bg-[#FCEBED] p-3.5">
+                  <Text className="text-xs font-medium leading-5 text-[#242424]">
                     Permanently delete your account, all listings, call logs, and stored room
                     photos?
                   </Text>
                   <View className="flex-row justify-end gap-2">
                     <Pressable
                       onPress={() => setConfirmingDelete(false)}
-                      className="rounded-lg bg-slate-200 px-3 py-1.5 dark:bg-slate-800">
-                      <Text className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                        Cancel
-                      </Text>
+                      className="rounded-lg border border-[#EADDDD] bg-white px-3 py-1.5">
+                      <Text className="text-xs font-semibold text-[#242424]">Cancel</Text>
                     </Pressable>
                     <Pressable
                       disabled={busy}
                       onPress={() => void executeDeleteAccount()}
-                      className="rounded-lg bg-rose-600 px-3 py-1.5">
+                      className="rounded-lg bg-[#A71930] px-3 py-1.5">
                       <Text className="text-xs font-semibold text-white">
                         {busy ? 'Deleting...' : 'Confirm Delete'}
                       </Text>
@@ -179,20 +178,18 @@ export default function LoginScreen() {
                 <Pressable
                   disabled={busy}
                   onPress={handleDeletePress}
-                  className="items-center rounded-xl border border-rose-300 py-3 dark:border-rose-800">
-                  <Text className="text-sm font-semibold text-rose-600 dark:text-rose-400">
+                  className="items-center rounded-xl border border-[#F3D0D5] bg-white py-3">
+                  <Text className="text-sm font-semibold text-[#A71930]">
                     Delete Account &amp; Data
                   </Text>
                 </Pressable>
               )}
             </View>
 
-            {error && (
-              <Text className="text-sm font-medium text-rose-600 dark:text-rose-400">{error}</Text>
-            )}
+            {error && <Text className="text-sm font-medium text-[#D64550]">{error}</Text>}
 
             <Pressable onPress={() => router.push('/privacy')} className="items-center pt-1">
-              <Text className="text-xs font-medium text-slate-500 underline dark:text-slate-400">
+              <Text className="text-xs font-medium text-[#5C5454] underline">
                 Privacy Policy &amp; Data Safety
               </Text>
             </Pressable>
@@ -206,27 +203,27 @@ export default function LoginScreen() {
 
   return (
     <View
-      className="flex-1 bg-slate-50 dark:bg-slate-950"
+      className="flex-1 bg-[#FAF6F6]"
       style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
-      <ScrollView className="flex-1" contentContainerClassName="items-center px-4 pt-20 pb-12">
-        <View className="w-full max-w-md gap-5 rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-          <View className="gap-1">
-            <Text className="text-2xl font-extrabold text-slate-900 dark:text-white">
-              GharKhoj
-            </Text>
-            <Text className="text-xs font-bold tracking-widest text-emerald-600 dark:text-emerald-400">
+      <ScrollView
+        className="flex-1"
+        contentContainerClassName={`items-center px-4 pb-12 ${
+          Platform.OS === 'web' ? 'pt-24' : 'pt-6'
+        }`}>
+        <View className="w-full max-w-md gap-5 rounded-2xl border border-[#EADDDD] bg-white p-6 shadow-sm sm:p-7">
+          <View className="gap-1.5">
+            <BrandLogoPlaceholder size="md" />
+            <Text className="mt-1 text-[11px] font-bold tracking-widest text-[#A71930]">
               FIND YOUR PLACE. FIND YOUR HOME.
             </Text>
-            <Text className="mt-2 text-base font-bold text-slate-900 dark:text-white">
-              Verify Phone via WhatsApp
-            </Text>
-            <Text className="text-sm text-slate-600 dark:text-slate-300">
+            <Text className="mt-2 text-lg font-bold text-[#242424]">Verify Phone via WhatsApp</Text>
+            <Text className="text-sm leading-5 text-[#5C5454]">
               Verify your Nepali mobile number (+977) before posting rooms or calling owners.
             </Text>
           </View>
 
           <View className="gap-1.5">
-            <Text className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
+            <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
               Nepali Mobile Number
             </Text>
             <TextInput
@@ -234,8 +231,8 @@ export default function LoginScreen() {
               onChangeText={setPhoneInput}
               keyboardType="phone-pad"
               placeholder="+97798XXXXXXXX"
-              placeholderTextColor="#94a3b8"
-              className="rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              placeholderTextColor="#8E8484"
+              className="rounded-xl border border-[#EADDDD] bg-[#FAF6F6] px-4 py-3 text-sm text-[#242424]"
             />
           </View>
 
@@ -244,24 +241,24 @@ export default function LoginScreen() {
               disabled={busy}
               onPress={() => void handleRequestOtp()}
               className={`items-center rounded-xl py-3.5 ${
-                busy ? 'bg-emerald-800' : 'bg-emerald-600'
+                busy ? 'bg-[#881326]' : 'bg-[#A71930]'
               }`}>
-              <Text className="font-semibold text-white">
+              <Text className="text-sm font-bold text-white">
                 {busy ? 'Sending OTP...' : 'Send WhatsApp OTP'}
               </Text>
             </Pressable>
           ) : (
             <View className="gap-4">
               {devOtpHint && (
-                <View className="rounded-xl bg-amber-50 p-3 dark:bg-amber-950/50">
-                  <Text className="text-xs font-medium text-amber-800 dark:text-amber-200">
+                <View className="rounded-xl border border-[#F3D0D5] bg-[#FCEBED] p-3">
+                  <Text className="text-xs font-semibold text-[#A71930]">
                     Dev Mode OTP: {devOtpHint}
                   </Text>
                 </View>
               )}
 
               <View className="gap-1.5">
-                <Text className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
+                <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
                   6-Digit OTP Code
                 </Text>
                 <TextInput
@@ -270,21 +267,21 @@ export default function LoginScreen() {
                   keyboardType="number-pad"
                   maxLength={6}
                   placeholder="123456"
-                  placeholderTextColor="#94a3b8"
-                  className="rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-3 text-sm tracking-widest text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  placeholderTextColor="#8E8484"
+                  className="rounded-xl border border-[#EADDDD] bg-[#FAF6F6] px-4 py-3 text-sm tracking-widest text-[#242424]"
                 />
               </View>
 
               <View className="gap-1.5">
-                <Text className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
+                <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
                   Full Name (Optional)
                 </Text>
                 <TextInput
                   value={fullName}
                   onChangeText={setFullName}
                   placeholder="e.g., Aarav Maharjan"
-                  placeholderTextColor="#94a3b8"
-                  className="rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  placeholderTextColor="#8E8484"
+                  className="rounded-xl border border-[#EADDDD] bg-[#FAF6F6] px-4 py-3 text-sm text-[#242424]"
                 />
               </View>
 
@@ -292,25 +289,23 @@ export default function LoginScreen() {
                 disabled={busy}
                 onPress={() => void handleVerifyOtp()}
                 className={`items-center rounded-xl py-3.5 ${
-                  busy ? 'bg-emerald-800' : 'bg-emerald-600'
+                  busy ? 'bg-[#881326]' : 'bg-[#A71930]'
                 }`}>
-                <Text className="font-semibold text-white">
+                <Text className="text-sm font-bold text-white">
                   {busy ? 'Verifying...' : 'Verify & Sign In'}
                 </Text>
               </Pressable>
 
               <Pressable onPress={() => void handleRequestOtp()} className="items-center py-1">
-                <Text className="text-xs font-semibold text-emerald-600">Resend OTP</Text>
+                <Text className="text-xs font-semibold text-[#A71930]">Resend OTP</Text>
               </Pressable>
             </View>
           )}
 
-          {error && (
-            <Text className="text-sm font-medium text-rose-600 dark:text-rose-400">{error}</Text>
-          )}
+          {error && <Text className="text-sm font-medium text-[#D64550]">{error}</Text>}
 
           <Pressable onPress={() => router.push('/privacy')} className="items-center pt-1">
-            <Text className="text-xs font-medium text-slate-500 underline dark:text-slate-400">
+            <Text className="text-xs font-medium text-[#5C5454] underline">
               Privacy Policy &amp; Data Safety
             </Text>
           </Pressable>
