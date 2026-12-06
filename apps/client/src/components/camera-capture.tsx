@@ -29,10 +29,13 @@ interface GpsCoords {
   longitude: number;
 }
 
-type GpsStatus = 'pending' | 'locating' | 'locked' | 'denied' | 'error';
+type GpsStatus = 'prompt_ready' | 'locating' | 'locked' | 'denied' | 'error';
 
 const BLOCKED_GPS_HELP =
   'Location access is blocked in browser settings. Tap the site settings icon in your address bar -> Permissions -> Location -> Allow, then tap Enable GPS.';
+
+const UNAVAILABLE_GPS_HELP =
+  "Phone GPS signal unavailable. Turn on Location in your phone's Quick Settings and tap Retry GPS.";
 
 function SelectorPillGroup({
   label,
@@ -87,7 +90,7 @@ export function CameraCapture() {
   const [captureError, setCaptureError] = useState<string | null>(null);
 
   // GPS locking state
-  const [gpsStatus, setGpsStatus] = useState<GpsStatus>('pending');
+  const [gpsStatus, setGpsStatus] = useState<GpsStatus>('prompt_ready');
   const [lockedCoords, setLockedCoords] = useState<GpsCoords | null>(null);
   const [gpsError, setGpsError] = useState<string | null>(null);
 
@@ -151,9 +154,11 @@ export function CameraCapture() {
               return;
             }
             const msg =
-              err.code === 3
-                ? 'GPS request timed out. Move near a window or outdoors and tap Enable GPS.'
-                : 'Unable to read GPS coordinates. Ensure device Location is turned on and tap Enable GPS.';
+              err.code === 2
+                ? UNAVAILABLE_GPS_HELP
+                : err.code === 3
+                  ? 'GPS request timed out. Move near a window or outdoors and tap Retry GPS.'
+                  : 'Unable to read GPS coordinates. Ensure device Location is turned on and tap Retry GPS.';
             setGpsStatus('error');
             setGpsError(msg);
             reject(new Error(msg));
@@ -213,9 +218,43 @@ export function CameraCapture() {
       return;
     }
     autoGpsAttemptedRef.current = true;
-    void requestAndLockGps().catch(() => {
-      // Status and helper error message are already updated in state
-    });
+
+    if (Platform.OS !== 'web') {
+      void requestAndLockGps().catch(() => {
+        // Status and helper error message are already updated in state
+      });
+      return;
+    }
+
+    let active = true;
+    if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
+      navigator.permissions
+        .query({ name: 'geolocation' })
+        .then((result) => {
+          if (!active) return;
+          if (result.state === 'granted') {
+            void requestAndLockGps().catch(() => {});
+          } else if (result.state === 'denied') {
+            setGpsStatus('denied');
+            setGpsError(BLOCKED_GPS_HELP);
+          } else {
+            setGpsStatus('prompt_ready');
+            setGpsError(null);
+          }
+        })
+        .catch(() => {
+          if (!active) return;
+          setGpsStatus('prompt_ready');
+          setGpsError(null);
+        });
+    } else {
+      setGpsStatus('prompt_ready');
+      setGpsError(null);
+    }
+
+    return () => {
+      active = false;
+    };
   }, [token, user, permission?.granted, capture, requestAndLockGps]);
 
   function handleFlipCamera() {
@@ -681,13 +720,23 @@ export function CameraCapture() {
 
   return (
     <View className="gap-3.5">
-      {/* Live GPS Status Pill */}
+      <View className="h-80 overflow-hidden rounded-2xl border border-[#EADDDD] bg-black sm:h-96">
+        <CameraView
+          key={`camera-${facing}`}
+          ref={cameraRef}
+          style={{ flex: 1 }}
+          facing={facing}
+          onMountError={handleCameraMountError}
+        />
+      </View>
+
+      {/* Live GPS Status Pill & Gesture-Safe Prompt Action */}
       <View className="flex-row flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EADDDD] bg-[#FAF6F6] px-3.5 py-2.5">
         {gpsStatus === 'locked' && lockedCoords ? (
           <View className="flex-row items-center gap-2">
             <View className="h-2.5 w-2.5 rounded-full bg-[#16A34A]" />
             <Text className="text-xs font-bold text-[#A71930]">
-              GPS Locked: {lockedCoords.latitude.toFixed(4)}, {lockedCoords.longitude.toFixed(4)}
+              ✓ GPS Locked: {lockedCoords.latitude.toFixed(4)}, {lockedCoords.longitude.toFixed(4)}
             </Text>
           </View>
         ) : (
@@ -695,7 +744,11 @@ export function CameraCapture() {
             <View className="min-w-0 flex-1 flex-row items-center gap-2">
               <View
                 className={`h-2.5 w-2.5 rounded-full ${
-                  gpsStatus === 'locating' ? 'bg-[#D64550]' : 'bg-[#D97706]'
+                  gpsStatus === 'locating'
+                    ? 'bg-[#D64550]'
+                    : gpsStatus === 'prompt_ready'
+                      ? 'bg-[#A71930]'
+                      : 'bg-[#D97706]'
                 }`}
               />
               <Text className="flex-1 text-xs font-semibold text-[#242424]">
@@ -703,15 +756,25 @@ export function CameraCapture() {
                   ? 'Acquiring GPS location...'
                   : gpsStatus === 'denied'
                     ? 'GPS location permission blocked'
-                    : 'GPS location required to post'}
+                    : gpsStatus === 'error'
+                      ? 'GPS signal unavailable'
+                      : 'Tap to allow GPS location lock'}
               </Text>
             </View>
             <Pressable
               disabled={gpsStatus === 'locating'}
               onPress={() => void requestAndLockGps().catch(() => {})}
-              className="min-h-[44px] justify-center rounded-xl border border-[#A71930] bg-[#FCEBED] px-3.5 py-2">
-              <Text className="text-xs font-bold text-[#A71930]">
-                {gpsStatus === 'locating' ? 'Locating...' : 'Enable GPS Location'}
+              className={`min-h-[44px] justify-center rounded-xl px-4 py-2 ${
+                gpsStatus === 'locating' ? 'bg-[#881326]' : 'bg-[#A71930]'
+              }`}>
+              <Text className="text-xs font-bold text-white">
+                {gpsStatus === 'locating'
+                  ? 'Locating...'
+                  : gpsStatus === 'error'
+                    ? 'Retry GPS'
+                    : gpsStatus === 'denied'
+                      ? 'Enable GPS'
+                      : 'Allow Location Access'}
               </Text>
             </Pressable>
           </>
@@ -723,16 +786,6 @@ export function CameraCapture() {
           <Text className="text-xs font-medium leading-4 text-[#A71930]">{gpsError}</Text>
         </View>
       )}
-
-      <View className="h-80 overflow-hidden rounded-2xl border border-[#EADDDD] bg-black sm:h-96">
-        <CameraView
-          key={`camera-${facing}`}
-          ref={cameraRef}
-          style={{ flex: 1 }}
-          facing={facing}
-          onMountError={handleCameraMountError}
-        />
-      </View>
 
       {cameraNotice && (
         <Text className="text-center text-xs font-medium text-[#5C5454]">{cameraNotice}</Text>
