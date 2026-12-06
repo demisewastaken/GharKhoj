@@ -1,8 +1,10 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import {
   Image,
   Linking,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Platform,
   Pressable,
   ScrollView,
@@ -14,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PriceSignalBadge } from '@/components/price-signal-badge';
 import { useAuth } from '@/lib/auth';
-import { getListingImageSource } from '@/lib/listing-placeholders';
+import { getListingGallerySources } from '@/lib/listing-placeholders';
 import {
   type CampusId,
   fetchListingById,
@@ -95,6 +97,10 @@ export default function ListingDetailScreen() {
   const [calling, setCalling] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+  const [galleryWidth, setGalleryWidth] = useState(Math.min(Math.max(width - 32, 280), 768));
+  const galleryScrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
+
   useEffect(() => {
     let active = true;
     async function load() {
@@ -105,12 +111,18 @@ export default function ListingDetailScreen() {
       setLoading(true);
       try {
         const fetched = await fetchListingById(listingId, selectedCampus);
-        if (active) setListing(fetched);
+        if (active) {
+          setListing(fetched);
+          setActivePhotoIndex(0);
+        }
       } catch {
         const fallback = filterSampleListings({ campus: selectedCampus }).find(
           (item) => item.id === listingId,
         );
-        if (active) setListing(fallback ?? null);
+        if (active) {
+          setListing(fallback ?? null);
+          setActivePhotoIndex(0);
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -151,6 +163,22 @@ export default function ListingDetailScreen() {
     });
   }
 
+  function scrollToPhoto(index: number, total: number) {
+    const clamped = Math.max(0, Math.min(index, total - 1));
+    setActivePhotoIndex(clamped);
+    galleryScrollRef.current?.scrollTo({
+      x: clamped * galleryWidth,
+      animated: true,
+    });
+  }
+
+  function handleGalleryScrollEnd(event: NativeSyntheticEvent<NativeScrollEvent>) {
+    if (galleryWidth <= 0) return;
+    const offsetX = event.nativeEvent.contentOffset.x;
+    const idx = Math.round(offsetX / galleryWidth);
+    setActivePhotoIndex(idx);
+  }
+
   if (loading) {
     return (
       <View
@@ -176,7 +204,8 @@ export default function ListingDetailScreen() {
     );
   }
 
-  const { source: imageSource } = getListingImageSource(listing);
+  const gallerySources = getListingGallerySources(listing);
+  const safeActiveIndex = Math.min(activePhotoIndex, gallerySources.length - 1);
   const details = listing.details ?? { amenities: [] };
   const secondaryAddressText = getSecondaryAddress(listing);
   const isHostel = listing.category === 'hostel';
@@ -192,6 +221,7 @@ export default function ListingDetailScreen() {
       details.houseRules,
   );
 
+  const galleryHeight = isMobile ? 240 : 320;
   const webTopPad = Platform.OS === 'web' ? (isMobile ? 'pt-20' : 'pt-24') : 'pt-4';
   const webBottomPad = Platform.OS === 'web' && isMobile ? 'pb-48' : 'pb-36';
 
@@ -216,12 +246,98 @@ export default function ListingDetailScreen() {
             </Pressable>
           </View>
 
-          <View className="overflow-hidden rounded-2xl border border-[#EADDDD] bg-white shadow-sm">
-            <Image
-              source={imageSource}
-              className={isMobile ? 'h-56 w-full bg-[#FAF6F6]' : 'h-72 w-full bg-[#FAF6F6]'}
-              resizeMode="cover"
-            />
+          {/* Swipeable Horizontal Multi-Photo Gallery */}
+          <View
+            onLayout={(e) => {
+              const w = e.nativeEvent.layout.width;
+              if (w > 0 && Math.abs(w - galleryWidth) > 2) {
+                setGalleryWidth(w);
+              }
+            }}
+            className="overflow-hidden rounded-2xl border border-[#EADDDD] bg-white shadow-sm">
+            <View className="relative" style={{ height: galleryHeight }}>
+              <ScrollView
+                ref={galleryScrollRef}
+                horizontal
+                pagingEnabled
+                showsHorizontalScrollIndicator={false}
+                onMomentumScrollEnd={handleGalleryScrollEnd}
+                scrollEventThrottle={16}>
+                {gallerySources.map((src, idx) => (
+                  <View
+                    key={`gallery-slide-${idx}`}
+                    style={{ width: galleryWidth, height: galleryHeight }}
+                    className="bg-[#FAF6F6]">
+                    <Image source={src} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+                  </View>
+                ))}
+              </ScrollView>
+
+              {/* Counter Pill */}
+              <View className="absolute top-3 right-3 rounded-full bg-black/75 px-3 py-1">
+                <Text className="text-xs font-bold text-white">
+                  {safeActiveIndex + 1} / {gallerySources.length}
+                </Text>
+              </View>
+
+              {/* Desktop / Web Prev & Next Arrows */}
+              {gallerySources.length > 1 && (
+                <>
+                  {safeActiveIndex > 0 && (
+                    <Pressable
+                      onPress={() => scrollToPhoto(safeActiveIndex - 1, gallerySources.length)}
+                      className="absolute top-1/2 left-3 h-10 w-10 -translate-y-5 items-center justify-center rounded-full bg-white/90 shadow">
+                      <Text className="text-lg font-bold text-[#242424]">‹</Text>
+                    </Pressable>
+                  )}
+                  {safeActiveIndex < gallerySources.length - 1 && (
+                    <Pressable
+                      onPress={() => scrollToPhoto(safeActiveIndex + 1, gallerySources.length)}
+                      className="absolute top-1/2 right-3 h-10 w-10 -translate-y-5 items-center justify-center rounded-full bg-white/90 shadow">
+                      <Text className="text-lg font-bold text-[#242424]">›</Text>
+                    </Pressable>
+                  )}
+                </>
+              )}
+            </View>
+
+            {/* Pagination Dots & Tappable Thumbnails */}
+            {gallerySources.length > 1 && (
+              <View className="gap-2.5 border-t border-[#F0E6E6] bg-white px-4 py-3">
+                <View className="flex-row items-center justify-center gap-1.5">
+                  {gallerySources.map((_, idx) => (
+                    <Pressable
+                      key={`dot-${idx}`}
+                      onPress={() => scrollToPhoto(idx, gallerySources.length)}
+                      hitSlop={6}
+                      className={`h-2 rounded-full ${
+                        idx === safeActiveIndex ? 'w-5 bg-[#A71930]' : 'w-2 bg-[#EADDDD]'
+                      }`}
+                    />
+                  ))}
+                </View>
+
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: 8 }}>
+                  {gallerySources.map((src, idx) => {
+                    const active = idx === safeActiveIndex;
+                    return (
+                      <Pressable
+                        key={`thumb-${idx}`}
+                        onPress={() => scrollToPhoto(idx, gallerySources.length)}
+                        className={`h-14 w-16 overflow-hidden rounded-xl border-2 bg-[#FAF6F6] ${
+                          active ? 'border-[#A71930]' : 'border-[#EADDDD]'
+                        }`}>
+                        <Image source={src} className="h-full w-full" resizeMode="cover" />
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            )}
+
             <View className="border-t border-[#F3D0D5] bg-[#FCEBED] px-4 py-2.5">
               <Text className="text-xs font-bold uppercase tracking-wide text-[#A71930]">
                 ✓ Exact Location: Captured by GPS ({listing.latitude.toFixed(5)},{' '}

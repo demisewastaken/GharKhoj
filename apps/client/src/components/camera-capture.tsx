@@ -2,7 +2,7 @@ import { CameraView, type CameraType, useCameraPermissions } from 'expo-camera';
 import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Image, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { Image, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/lib/auth';
@@ -16,12 +16,12 @@ import {
 } from '@/lib/listings';
 import { parseNprToPaisa } from '@/lib/money';
 
-interface LockedCapture {
+const MAX_PHOTOS = 5;
+
+interface CapturedPhoto {
+  readonly id: string;
   readonly uri: string;
-  readonly base64: string | null;
-  readonly latitude: number;
-  readonly longitude: number;
-  readonly capturedAt: string;
+  readonly base64?: string | null;
 }
 
 interface GpsCoords {
@@ -73,9 +73,9 @@ function SelectorPillGroup({
 }
 
 /**
- * Rule 2: Camera-only photo capture using expo-camera <CameraView>.
+ * Rule 2: Camera-only photo capture using expo-camera <CameraView> (up to 5 photos).
  * Gallery/photo-library pickers are strictly disallowed.
- * GPS coordinates are locked at shutter time via browser geolocation / expo-location and are read-only.
+ * GPS coordinates are locked via browser geolocation / expo-location and are read-only.
  */
 export function CameraCapture() {
   const router = useRouter();
@@ -85,7 +85,9 @@ export function CameraCapture() {
   const [isSwitchingCamera, setIsSwitchingCamera] = useState(false);
   const [cameraNotice, setCameraNotice] = useState<string | null>(null);
   const [permission, requestPermission] = useCameraPermissions();
-  const [capture, setCapture] = useState<LockedCapture | null>(null);
+
+  const [capturedPhotos, setCapturedPhotos] = useState<CapturedPhoto[]>([]);
+  const [showForm, setShowForm] = useState(false);
   const [isCapturing, setIsCapturing] = useState(false);
   const [captureError, setCaptureError] = useState<string | null>(null);
 
@@ -211,7 +213,7 @@ export function CameraCapture() {
   }, []);
 
   useEffect(() => {
-    if (!token || !user || !permission?.granted || capture) {
+    if (!token || !user || !permission?.granted || showForm) {
       return;
     }
     if (autoGpsAttemptedRef.current) {
@@ -220,9 +222,7 @@ export function CameraCapture() {
     autoGpsAttemptedRef.current = true;
 
     if (Platform.OS !== 'web') {
-      void requestAndLockGps().catch(() => {
-        // Status and helper error message are already updated in state
-      });
+      void requestAndLockGps().catch(() => {});
       return;
     }
 
@@ -255,7 +255,7 @@ export function CameraCapture() {
     return () => {
       active = false;
     };
-  }, [token, user, permission?.granted, capture, requestAndLockGps]);
+  }, [token, user, permission?.granted, showForm, requestAndLockGps]);
 
   function handleFlipCamera() {
     if (isSwitchingCamera || isCapturing) {
@@ -288,6 +288,25 @@ export function CameraCapture() {
       setCameraNotice('Camera stream could not start. Check browser camera permissions.');
     }
     setIsSwitchingCamera(false);
+  }
+
+  function handleRemovePhoto(photoId: string) {
+    setCapturedPhotos((prev) => {
+      const next = prev.filter((item) => item.id !== photoId);
+      if (next.length === 0) {
+        setShowForm(false);
+      }
+      return next;
+    });
+  }
+
+  function handlePromoteToCover(photoId: string) {
+    setCapturedPhotos((prev) => {
+      const idx = prev.findIndex((item) => item.id === photoId);
+      if (idx <= 0) return prev;
+      const picked = prev[idx]!;
+      return [picked, ...prev.slice(0, idx), ...prev.slice(idx + 1)];
+    });
   }
 
   function handleCategorySwitch(next: ListingCategory) {
@@ -377,7 +396,7 @@ export function CameraCapture() {
   }
 
   async function handleCapture() {
-    if (!cameraRef.current || isCapturing || isSwitchingCamera) {
+    if (!cameraRef.current || isCapturing || isSwitchingCamera || capturedPhotos.length >= MAX_PHOTOS) {
       return;
     }
     setCaptureError(null);
@@ -386,10 +405,12 @@ export function CameraCapture() {
     try {
       // Invoke requestAndLockGps() synchronously first when coordinates are not yet locked
       // so browsers immediately trigger the Location permission prompt in the tap gesture.
-      const coords = lockedCoords ?? (await requestAndLockGps());
+      if (!lockedCoords) {
+        await requestAndLockGps();
+      }
 
       const photo = await cameraRef.current.takePictureAsync({
-        quality: 0.75,
+        quality: 0.65,
         base64: true,
       });
 
@@ -398,14 +419,16 @@ export function CameraCapture() {
         return;
       }
 
-      const locked: LockedCapture = Object.freeze({
+      const resolvedBase64 =
+        photo.base64 ?? (photo.uri.startsWith('data:image/') ? photo.uri : null);
+
+      const shot: CapturedPhoto = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         uri: photo.uri,
-        base64: photo.base64 ?? null,
-        latitude: coords.latitude,
-        longitude: coords.longitude,
-        capturedAt: new Date().toISOString(),
-      });
-      setCapture(locked);
+        base64: resolvedBase64,
+      };
+
+      setCapturedPhotos((prev) => (prev.length >= MAX_PHOTOS ? prev : [...prev, shot]));
     } catch (err) {
       setCaptureError(
         err instanceof Error ? err.message : 'Unable to lock GPS and capture photo.',
@@ -416,7 +439,7 @@ export function CameraCapture() {
   }
 
   async function handlePublish() {
-    if (!capture || !token || isSubmitting) {
+    if (capturedPhotos.length === 0 || !lockedCoords || !token || isSubmitting) {
       return;
     }
     setSubmitError(null);
@@ -428,6 +451,16 @@ export function CameraCapture() {
     }
     if (title.trim().length < 3) {
       setSubmitError('Title must be at least 3 characters.');
+      return;
+    }
+
+    const encodedPhotos = capturedPhotos
+      .slice(0, MAX_PHOTOS)
+      .map((p) => p.base64 ?? (p.uri.startsWith('data:image/') ? p.uri : null))
+      .filter((val): val is string => Boolean(val));
+
+    if (encodedPhotos.length === 0) {
+      setSubmitError('Captured photo data is missing. Please retake your room photo.');
       return;
     }
 
@@ -443,10 +476,12 @@ export function CameraCapture() {
         ...(trimmedSecondaryAddress ? { landmark: trimmedSecondaryAddress } : {}),
         description: description.trim(),
         rentPaisa,
-        latitude: capture.latitude,
-        longitude: capture.longitude,
+        latitude: lockedCoords.latitude,
+        longitude: lockedCoords.longitude,
         captureSource: 'camera',
-        photoBase64: capture.base64,
+        photoBase64: encodedPhotos[0] ?? null,
+        photoUrl: encodedPhotos[0] ?? null,
+        photoUrls: encodedPhotos,
         details: {
           ...(category === 'room_flat'
             ? { roomCount: roomOrSeater }
@@ -460,7 +495,8 @@ export function CameraCapture() {
         },
       });
 
-      setCapture(null);
+      setCapturedPhotos([]);
+      setShowForm(false);
       setTitle('');
       setSecondaryAddress('');
       setRentNpr('');
@@ -474,35 +510,92 @@ export function CameraCapture() {
     }
   }
 
-  if (capture) {
+  const thumbnailStrip = capturedPhotos.length > 0 && (
+    <View className="gap-2">
+      <View className="flex-row items-center justify-between">
+        <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
+          Captured Shots ({capturedPhotos.length}/{MAX_PHOTOS}) · Tap any photo to set Cover
+        </Text>
+      </View>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: 10, paddingVertical: 2 }}>
+        {capturedPhotos.map((shot, idx) => {
+          const isCover = idx === 0;
+          return (
+            <View key={shot.id} className="relative">
+              <Pressable
+                onPress={() => handlePromoteToCover(shot.id)}
+                className={`h-20 w-24 overflow-hidden rounded-xl border-2 bg-[#FAF6F6] ${
+                  isCover ? 'border-[#A71930]' : 'border-[#EADDDD]'
+                }`}>
+                <Image source={{ uri: shot.uri }} className="h-full w-full" resizeMode="cover" />
+                <View
+                  className={`absolute bottom-1 left-1 rounded-md px-1.5 py-0.5 ${
+                    isCover ? 'bg-[#A71930]' : 'bg-black/65'
+                  }`}>
+                  <Text className="text-[10px] font-bold text-white">
+                    {isCover ? 'Cover' : `#${idx + 1}`}
+                  </Text>
+                </View>
+              </Pressable>
+              <Pressable
+                onPress={() => handleRemovePhoto(shot.id)}
+                hitSlop={6}
+                className="absolute -top-1.5 -right-1.5 h-6 w-6 items-center justify-center rounded-full border border-white bg-[#242424]">
+                <Text className="text-xs font-bold leading-none text-white">×</Text>
+              </Pressable>
+            </View>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+
+  if (showForm && capturedPhotos.length > 0 && lockedCoords) {
     const isHostel = category === 'hostel';
     const amenityOptions = isHostel
       ? HOSTEL_SPEC_OPTIONS.amenities
       : ROOM_FLAT_SPEC_OPTIONS.amenities;
+    const coverPhoto = capturedPhotos[0]!;
 
     return (
       <View className="gap-5">
         <View className="overflow-hidden rounded-2xl border border-[#EADDDD] bg-white">
-          <Image
-            source={{ uri: capture.uri }}
-            className="h-72 w-full bg-[#FAF6F6]"
-            resizeMode="cover"
-          />
+          <View className="relative">
+            <Image
+              source={{ uri: coverPhoto.uri }}
+              className="h-64 w-full bg-[#FAF6F6]"
+              resizeMode="cover"
+            />
+            <View className="absolute top-3 right-3 rounded-full bg-black/75 px-3 py-1">
+              <Text className="text-xs font-bold text-white">
+                Photos: {capturedPhotos.length} / {MAX_PHOTOS}
+              </Text>
+            </View>
+          </View>
           <View className="flex-row flex-wrap items-center justify-between gap-2 border-t border-[#F3D0D5] bg-[#FCEBED] px-4 py-3">
             <View className="min-w-0 flex-1 gap-0.5">
               <Text className="text-xs font-bold uppercase tracking-wide text-[#A71930]">
                 Exact Location: Captured by GPS
               </Text>
               <Text className="text-xs font-medium text-[#242424]">
-                {capture.latitude.toFixed(5)}, {capture.longitude.toFixed(5)} · Live Camera
+                {lockedCoords.latitude.toFixed(5)}, {lockedCoords.longitude.toFixed(5)} · Live
+                Camera
               </Text>
             </View>
             <Pressable
-              onPress={() => setCapture(null)}
-              className="min-h-[44px] justify-center rounded-xl border border-[#EADDDD] bg-white px-4 py-2">
-              <Text className="text-xs font-semibold text-[#242424]">Retake</Text>
+              onPress={() => setShowForm(false)}
+              className="min-h-[44px] justify-center rounded-xl border border-[#A71930] bg-white px-3.5 py-2">
+              <Text className="text-xs font-bold text-[#A71930]">
+                {capturedPhotos.length < MAX_PHOTOS
+                  ? `+ Add More Photos (${capturedPhotos.length}/${MAX_PHOTOS})`
+                  : `Manage Photos (${MAX_PHOTOS}/${MAX_PHOTOS})`}
+              </Text>
             </Pressable>
           </View>
+          <View className="border-t border-[#F0E6E6] px-4 py-3">{thumbnailStrip}</View>
         </View>
 
         <View className="gap-4 rounded-2xl border border-[#EADDDD] bg-[#FAF6F6] p-4 sm:p-5">
@@ -710,7 +803,11 @@ export function CameraCapture() {
               isSubmitting ? 'bg-[#881326]' : 'bg-[#A71930]'
             }`}>
             <Text className="text-sm font-bold text-white">
-              {isSubmitting ? 'Publishing...' : 'Publish Verified Listing'}
+              {isSubmitting
+                ? 'Publishing...'
+                : `Publish Verified Listing (${capturedPhotos.length} Photo${
+                    capturedPhotos.length === 1 ? '' : 's'
+                  })`}
             </Text>
           </Pressable>
         </View>
@@ -718,9 +815,12 @@ export function CameraCapture() {
     );
   }
 
+  const isMaxReached = capturedPhotos.length >= MAX_PHOTOS;
+
   return (
     <View className="gap-3.5">
-      <View className="h-80 overflow-hidden rounded-2xl border border-[#EADDDD] bg-black sm:h-96">
+      {/* Live Camera Viewfinder with Photo Counter Badge */}
+      <View className="relative h-80 overflow-hidden rounded-2xl border border-[#EADDDD] bg-black sm:h-96">
         <CameraView
           key={`camera-${facing}`}
           ref={cameraRef}
@@ -728,6 +828,16 @@ export function CameraCapture() {
           facing={facing}
           onMountError={handleCameraMountError}
         />
+        <View className="absolute top-3 right-3 rounded-full bg-black/75 px-3 py-1">
+          <Text className="text-xs font-bold text-white">
+            Photos: {capturedPhotos.length} / {MAX_PHOTOS}
+          </Text>
+        </View>
+        {isMaxReached && (
+          <View className="absolute bottom-3 left-3 right-3 items-center rounded-xl bg-black/80 px-3 py-2">
+            <Text className="text-xs font-bold text-white">Maximum 5 photos reached</Text>
+          </View>
+        )}
       </View>
 
       {/* Live GPS Status Pill & Gesture-Safe Prompt Action */}
@@ -796,9 +906,7 @@ export function CameraCapture() {
         <Text className="text-center text-sm font-medium text-[#D64550]">{captureError}</Text>
       )}
 
-      <View
-        style={{ paddingBottom: Math.max(insets.bottom, 4) }}
-        className="flex-row items-center justify-center gap-3">
+      <View className="flex-row items-center justify-center gap-3">
         <Pressable
           disabled={isSwitchingCamera || isCapturing}
           onPress={handleFlipCamera}
@@ -810,16 +918,49 @@ export function CameraCapture() {
           </Text>
         </Pressable>
         <Pressable
-          disabled={isCapturing || isSwitchingCamera}
+          disabled={isCapturing || isSwitchingCamera || isMaxReached}
           onPress={() => void handleCapture()}
           className={`min-h-[44px] flex-1 items-center justify-center rounded-xl px-5 py-3 ${
-            isCapturing || isSwitchingCamera ? 'bg-[#881326]' : 'bg-[#A71930]'
+            isMaxReached
+              ? 'border border-[#EADDDD] bg-[#FAF6F6]'
+              : isCapturing || isSwitchingCamera
+                ? 'bg-[#881326]'
+                : 'bg-[#A71930]'
           }`}>
-          <Text className="text-sm font-bold text-white">
-            {isCapturing ? 'Locking GPS & Capturing...' : 'Capture & Lock GPS'}
+          <Text
+            className={`text-sm font-bold ${isMaxReached ? 'text-[#5C5454]' : 'text-white'}`}>
+            {isMaxReached
+              ? 'Maximum 5 photos reached'
+              : isCapturing
+                ? 'Locking GPS & Capturing...'
+                : capturedPhotos.length === 0
+                  ? 'Capture Cover & Lock GPS'
+                  : `Capture Photo #${capturedPhotos.length + 1}`}
           </Text>
         </Pressable>
       </View>
+
+      {thumbnailStrip}
+
+      {capturedPhotos.length > 0 && (
+        <View style={{ paddingBottom: Math.max(insets.bottom, 4) }}>
+          <Pressable
+            onPress={() => {
+              if (!lockedCoords) {
+                void requestAndLockGps()
+                  .then(() => setShowForm(true))
+                  .catch(() => {});
+                return;
+              }
+              setShowForm(true);
+            }}
+            className="min-h-[44px] w-full items-center justify-center rounded-xl bg-[#A71930] px-5 py-3.5 shadow-sm">
+            <Text className="text-sm font-bold text-white">
+              Continue with {capturedPhotos.length} Photo{capturedPhotos.length === 1 ? '' : 's'}
+            </Text>
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 }

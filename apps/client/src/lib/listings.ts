@@ -73,6 +73,7 @@ export interface RoomListing {
   longitude: number;
   captureSource: 'camera';
   photoUrl: string | null;
+  photoUrls?: string[];
   maskedPhone: string;
   priceSignal: PriceSignal;
   estimatedWalkMinutes: number | null;
@@ -109,7 +110,9 @@ export interface CreateListingInput {
   latitude: number;
   longitude: number;
   captureSource: 'camera';
-  photoBase64: string | null;
+  photoBase64?: string | null;
+  photoUrl?: string | null;
+  photoUrls?: string[];
   details: ListingDetails;
 }
 

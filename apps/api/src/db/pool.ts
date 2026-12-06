@@ -47,6 +47,12 @@ export async function ensureListingsSchema(pool: QueryableDb): Promise<void> {
   await pool.query(
     `ALTER TABLE listings ADD COLUMN IF NOT EXISTS details JSONB NOT NULL DEFAULT '{}'::jsonb`,
   );
+  await pool.query(
+    `ALTER TABLE listings ADD COLUMN IF NOT EXISTS photo_urls JSONB NOT NULL DEFAULT '[]'::jsonb`,
+  );
+  await pool.query(
+    `ALTER TABLE listings ADD COLUMN IF NOT EXISTS image_phashes JSONB NOT NULL DEFAULT '[]'::jsonb`,
+  );
 }
 
 export async function checkDatabaseHealth(pool: QueryableDb): Promise<DatabaseHealthResult> {

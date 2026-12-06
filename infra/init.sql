@@ -40,8 +40,10 @@ CREATE TABLE IF NOT EXISTS listings (
   ) STORED,
   capture_source TEXT NOT NULL DEFAULT 'camera' CHECK (capture_source = 'camera'),
   photo_path TEXT,
+  photo_urls JSONB NOT NULL DEFAULT '[]'::jsonb,
   phash BIT(64),
   phash_popcount SMALLINT,
+  image_phashes JSONB NOT NULL DEFAULT '[]'::jsonb,
   details JSONB NOT NULL DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

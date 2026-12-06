@@ -49,7 +49,7 @@ export function parseCorsOrigin(rawOrigins?: string): true | string[] {
 export async function buildApp(env: AppEnv, options: BuildAppOptions = {}): Promise<AppContext> {
   const app = Fastify({
     logger: env.NODE_ENV !== 'test',
-    bodyLimit: 10 * 1024 * 1024,
+    bodyLimit: 25 * 1024 * 1024,
   });
 
   app.setValidatorCompiler(validatorCompiler);

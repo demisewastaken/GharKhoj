@@ -68,7 +68,7 @@ export function ListingCard({
   const [calling, setCalling] = useState(false);
   const [callError, setCallError] = useState<string | null>(null);
 
-  const { source: imageSource } = getListingImageSource(listing);
+  const { source: imageSource, photoCount } = getListingImageSource(listing);
   const campusLabel = getCampusLabel(selectedCampus);
   const keySpecs = getListingKeySpecs(listing);
   const secondaryAddressText = getSecondaryAddress(listing);
@@ -121,10 +121,15 @@ export function ListingCard({
           style={isCompact ? { aspectRatio: 16 / 10, width: '100%' } : undefined}
           className={
             isCompact
-              ? 'w-full overflow-hidden rounded-xl border border-[#F0E6E6] bg-[#FAF6F6]'
-              : 'h-48 w-56 overflow-hidden rounded-xl border border-[#F0E6E6] bg-[#FAF6F6] md:w-64'
+              ? 'relative w-full overflow-hidden rounded-xl border border-[#F0E6E6] bg-[#FAF6F6]'
+              : 'relative h-48 w-56 overflow-hidden rounded-xl border border-[#F0E6E6] bg-[#FAF6F6] md:w-64'
           }>
           <Image source={imageSource} className="h-full w-full" resizeMode="cover" />
+          {photoCount > 1 && (
+            <View className="absolute right-2 bottom-2 rounded-full bg-black/75 px-2.5 py-1">
+              <Text className="text-[11px] font-bold text-white">{photoCount} Photos</Text>
+            </View>
+          )}
         </View>
 
         {/* Listing Details */}

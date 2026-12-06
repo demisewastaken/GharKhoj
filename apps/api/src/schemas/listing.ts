@@ -44,6 +44,7 @@ export const ListingSchema = z.object({
   longitude: z.number().min(-180).max(180),
   captureSource: z.literal('camera'),
   photoUrl: z.string().min(1).nullable(),
+  photoUrls: z.array(z.string().min(1)).default([]),
   maskedPhone: z.string().min(3),
   priceSignal: PriceSignalSchema,
   estimatedWalkMinutes: z.number().int().positive().nullable(),
@@ -51,20 +52,39 @@ export const ListingSchema = z.object({
   createdAt: z.string(),
 });
 
-export const CreateListingBodySchema = z.object({
-  category: ListingCategorySchema,
-  title: z.string().trim().min(3).max(160),
-  municipality: MunicipalitySchema,
-  toleLandmark: z.string().trim().max(200).optional(),
-  landmark: z.string().trim().max(200).optional(),
-  description: z.string().trim().max(1000).default(''),
-  rentPaisa: PaisaSchema,
-  latitude: z.number().min(-90).max(90),
-  longitude: z.number().min(-180).max(180),
-  captureSource: z.literal('camera'),
-  photoBase64: z.string().trim().min(16).max(8_000_000).nullable().default(null),
-  details: ListingDetailsSchema.default({ amenities: [] }),
-});
+export const ListingResponseSchema = ListingSchema;
+
+export const CreateListingBodySchema = z
+  .object({
+    category: ListingCategorySchema,
+    title: z.string().trim().min(3).max(160),
+    municipality: MunicipalitySchema,
+    toleLandmark: z.string().trim().max(200).optional(),
+    landmark: z.string().trim().max(200).optional(),
+    description: z.string().trim().max(1000).default(''),
+    rentPaisa: PaisaSchema,
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+    captureSource: z.literal('camera'),
+    photoBase64: z.string().trim().min(16).max(8_000_000).nullable().optional(),
+    photosBase64: z.array(z.string().trim().min(16).max(8_000_000)).min(1).max(5).optional(),
+    photoUrl: z.string().trim().min(1).max(8_000_000).nullable().optional(),
+    photoUrls: z.array(z.string().trim().min(1).max(8_000_000)).min(1).max(5).optional(),
+    details: ListingDetailsSchema.default({ amenities: [] }),
+  })
+  .superRefine((data, ctx) => {
+    const rawList =
+      data.photoUrls ??
+      data.photosBase64 ??
+      (data.photoUrl ? [data.photoUrl] : data.photoBase64 ? [data.photoBase64] : []);
+    if (rawList.length > 5) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'A maximum of 5 photos is allowed per listing.',
+        path: ['photoUrls'],
+      });
+    }
+  });
 
 export const ListListingsQuerySchema = z.object({
   category: ListingCategorySchema.optional(),

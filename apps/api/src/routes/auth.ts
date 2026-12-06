@@ -291,13 +291,27 @@ export function createAuthRoutes(deps: AuthRoutesDeps): FastifyPluginAsync {
             return reply.code(404).send({ error: 'User not found' });
           }
 
-          const photosResult = await client.query<{ photo_path: string | null }>(
-            `SELECT photo_path FROM listings WHERE owner_id = $1`,
+          const photosResult = await client.query<{
+            photo_path: string | null;
+            photo_urls: unknown;
+          }>(
+            `SELECT photo_path, photo_urls FROM listings WHERE owner_id = $1`,
             [authUser.id],
           );
-          photoPaths = photosResult.rows
-            .map((r) => r.photo_path)
-            .filter((p): p is string => Boolean(p));
+          const uniquePhotoPaths = new Set<string>();
+          for (const row of photosResult.rows) {
+            if (row.photo_path) {
+              uniquePhotoPaths.add(row.photo_path);
+            }
+            if (Array.isArray(row.photo_urls)) {
+              for (const entry of row.photo_urls) {
+                if (typeof entry === 'string' && entry.trim()) {
+                  uniquePhotoPaths.add(entry);
+                }
+              }
+            }
+          }
+          photoPaths = [...uniquePhotoPaths];
 
           await client.query(
             `DELETE FROM call_logs

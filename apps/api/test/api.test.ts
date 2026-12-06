@@ -45,8 +45,10 @@ interface MemListing {
   longitude: number;
   capture_source: 'camera';
   photo_path: string | null;
+  photo_urls: string[];
   phash: string | null;
   phash_popcount: number | null;
+  image_phashes: string[];
   details: unknown;
   created_at: Date;
 }
@@ -84,7 +86,7 @@ class InMemoryDb implements QueryableDb {
       return { rows: [], rowCount: 0, command: sql, oid: 0, fields: [] };
     }
 
-    if (sql.startsWith('ALTER TABLE listings ADD COLUMN IF NOT EXISTS details')) {
+    if (sql.startsWith('ALTER TABLE listings ADD COLUMN IF NOT EXISTS')) {
       return { rows: [], rowCount: 0, command: 'ALTER', oid: 0, fields: [] };
     }
 
@@ -179,11 +181,11 @@ class InMemoryDb implements QueryableDb {
       };
     }
 
-    if (sql.startsWith('SELECT photo_path FROM listings WHERE owner_id = $1')) {
+    if (sql.startsWith('SELECT photo_path, photo_urls FROM listings WHERE owner_id = $1')) {
       const [ownerId] = values as [string];
       const rows = this.listings
         .filter((l) => l.owner_id === ownerId)
-        .map((l) => ({ photo_path: l.photo_path }));
+        .map((l) => ({ photo_path: l.photo_path, photo_urls: l.photo_urls }));
       return { rows: rows as unknown as R[], rowCount: rows.length, command: 'SELECT', oid: 0, fields: [] };
     }
 
@@ -216,17 +218,18 @@ class InMemoryDb implements QueryableDb {
       return { rows: [], rowCount: 1, command: 'DELETE', oid: 0, fields: [] };
     }
 
-    if (sql.includes('bit_count(phash # $2::bit(64)) <= 8')) {
-      const [ownerId, targetHash] = values as [string, string];
-      const match = this.listings.find(
-        (l) =>
-          l.owner_id !== ownerId &&
-          l.phash !== null &&
-          hammingDistance(l.phash, targetHash) <= 8,
-      );
+    if (sql.includes('SELECT id, phash::text AS phash_text, image_phashes FROM listings WHERE owner_id <> $1')) {
+      const [ownerId] = values as [string];
+      const rows = this.listings
+        .filter((l) => l.owner_id !== ownerId && (l.phash !== null || l.image_phashes.length > 0))
+        .map((l) => ({
+          id: l.id,
+          phash_text: l.phash,
+          image_phashes: l.image_phashes,
+        }));
       return {
-        rows: (match ? [{ id: match.id }] : []) as unknown as R[],
-        rowCount: match ? 1 : 0,
+        rows: rows as unknown as R[],
+        rowCount: rows.length,
         command: 'SELECT',
         oid: 0,
         fields: [],
@@ -246,8 +249,10 @@ class InMemoryDb implements QueryableDb {
         longitude,
         captureSource,
         photoPath,
+        photoUrlsRaw,
         phash,
         phashPopcount,
+        imagePhashesRaw,
         detailsRaw,
       ] = values as [
         string,
@@ -261,8 +266,10 @@ class InMemoryDb implements QueryableDb {
         number,
         'camera',
         string | null,
+        string,
         string | null,
         number | null,
+        string,
         string,
       ];
       const row: MemListing = {
@@ -278,8 +285,10 @@ class InMemoryDb implements QueryableDb {
         longitude,
         capture_source: captureSource,
         photo_path: photoPath,
+        photo_urls: typeof photoUrlsRaw === 'string' ? JSON.parse(photoUrlsRaw) : [],
         phash,
         phash_popcount: phashPopcount,
+        image_phashes: typeof imagePhashesRaw === 'string' ? JSON.parse(imagePhashesRaw) : [],
         details: typeof detailsRaw === 'string' ? JSON.parse(detailsRaw) : detailsRaw,
         created_at: new Date(),
       };
@@ -432,7 +441,7 @@ class InMemoryDb implements QueryableDb {
       return { rows: [], rowCount: 1, command: 'INSERT', oid: 0, fields: [] };
     }
 
-    if (sql.startsWith('SELECT id, owner_id, photo_path FROM listings WHERE id = $1')) {
+    if (sql.startsWith('SELECT id, owner_id, photo_path, photo_urls FROM listings WHERE id = $1')) {
       const [id] = values as [string];
       const row = this.listings.find((l) => l.id === id);
       return {
@@ -454,17 +463,29 @@ class InMemoryDb implements QueryableDb {
   }
 }
 
-async function createPatternImageBase64(mode: 'gradient' | 'checker'): Promise<string> {
+async function createPatternImageBase64(
+  mode: 'gradient' | 'checker' | 'stripes' | 'rings' | 'waves',
+): Promise<string> {
   const width = 64;
   const height = 64;
   const raw = Buffer.alloc(width * height * 3);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const idx = (y * width + x) * 3;
-      const val =
-        mode === 'gradient'
-          ? Math.floor(((x + y) / (width + height)) * 255)
-          : ((Math.floor(x / 8) + Math.floor(y / 8)) % 2) * 220 + 20;
+      let val = 0;
+      if (mode === 'gradient') {
+        val = Math.floor(((x + y) / (width + height)) * 255);
+      } else if (mode === 'checker') {
+        val = ((Math.floor(x / 8) + Math.floor(y / 8)) % 2) * 220 + 20;
+      } else if (mode === 'stripes') {
+        val = Math.floor(((Math.sin(x * 0.45) + 1) * 0.5) * 240);
+      } else if (mode === 'rings') {
+        const dx = x - 32;
+        const dy = y - 32;
+        val = Math.floor(((Math.sin(Math.sqrt(dx * dx + dy * dy) * 0.6) + 1) * 0.5) * 240);
+      } else {
+        val = Math.floor(((Math.cos(y * 0.35 + x * 0.15) + 1) * 0.5) * 240);
+      }
       raw[idx] = val;
       raw[idx + 1] = val;
       raw[idx + 2] = val;
@@ -553,10 +574,59 @@ test('GharKhoj API full MVP + anti-fraud + college commute flow', async () => {
     const owner1Token = verify1.json().token as string;
     assert.equal(verify1.json().user.maskedPhone, '98********');
 
-    // 4. Create listing near Pulchowk Campus with real JPEG photo (pHash computed)
+    // 4. Create listing near Pulchowk Campus with 3 distinct live photos + reject >5 or duplicate shots
     const gradientPhotoBase64 = await createPatternImageBase64('gradient');
     const checkerPhotoBase64 = await createPatternImageBase64('checker');
+    const stripesPhotoBase64 = await createPatternImageBase64('stripes');
+    const ringsPhotoBase64 = await createPatternImageBase64('rings');
+    const wavesPhotoBase64 = await createPatternImageBase64('waves');
 
+    // 4a. Reject > 5 photos with HTTP 400
+    const tooManyPhotosRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/listings',
+      headers: { authorization: `Bearer ${owner1Token}` },
+      payload: {
+        category: 'room_flat',
+        title: 'Too Many Photos Room',
+        municipality: 'Lalitpur',
+        toleLandmark: 'Pulchowk',
+        rentPaisa: 850000,
+        latitude: 27.6825,
+        longitude: 85.3195,
+        captureSource: 'camera',
+        photoUrls: [
+          gradientPhotoBase64,
+          checkerPhotoBase64,
+          stripesPhotoBase64,
+          ringsPhotoBase64,
+          wavesPhotoBase64,
+          gradientPhotoBase64,
+        ],
+      },
+    });
+    assert.equal(tooManyPhotosRes.statusCode, 400);
+
+    // 4b. Reject intra-listing duplicate photos with HTTP 400
+    const intraDuplicateRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/listings',
+      headers: { authorization: `Bearer ${owner1Token}` },
+      payload: {
+        category: 'room_flat',
+        title: 'Duplicate Angle Room',
+        municipality: 'Lalitpur',
+        toleLandmark: 'Pulchowk',
+        rentPaisa: 850000,
+        latitude: 27.6825,
+        longitude: 85.3195,
+        captureSource: 'camera',
+        photoUrls: [gradientPhotoBase64, gradientPhotoBase64],
+      },
+    });
+    assert.equal(intraDuplicateRes.statusCode, 400);
+
+    // 4c. Create listing with 3 distinct photos
     const createRes = await app.inject({
       method: 'POST',
       url: '/api/v1/listings',
@@ -571,7 +641,7 @@ test('GharKhoj API full MVP + anti-fraud + college commute flow', async () => {
         latitude: 27.6825,
         longitude: 85.3195,
         captureSource: 'camera',
-        photoBase64: gradientPhotoBase64,
+        photoUrls: [gradientPhotoBase64, stripesPhotoBase64, ringsPhotoBase64],
         details: {
           roomCount: '1 Single Room',
           washroomType: 'Attached Washroom',
@@ -587,6 +657,8 @@ test('GharKhoj API full MVP + anti-fraud + college commute flow', async () => {
     const created = createRes.json();
     assert.equal(created.maskedPhone, '98********');
     assert.equal(created.priceSignal, 'fair_price');
+    assert.equal(created.photoUrls.length, 3);
+    assert.equal(created.photoUrl, created.photoUrls[0]);
     assert.equal(created.details.roomCount, '1 Single Room');
     assert.equal(created.details.washroomType, 'Attached Washroom');
     assert.equal(created.details.secondaryAddress, 'Pulchowk Ward 3, House #12');
@@ -595,7 +667,7 @@ test('GharKhoj API full MVP + anti-fraud + college commute flow', async () => {
     const storedFilename = path.basename(created.photoUrl);
     await access(path.join(uploadDir, storedFilename));
 
-    // 5. Verify second user + duplicate pHash rejection (409 Conflict)
+    // 5. Verify second user + duplicate pHash rejection (409 Conflict) even when hidden as photo #2
     const otp2Res = await app.inject({
       method: 'POST',
       url: '/api/v1/auth/request-otp',
@@ -621,7 +693,7 @@ test('GharKhoj API full MVP + anti-fraud + college commute flow', async () => {
         latitude: 27.684,
         longitude: 85.31,
         captureSource: 'camera',
-        photoBase64: gradientPhotoBase64,
+        photoUrls: [wavesPhotoBase64, ringsPhotoBase64],
       },
     });
     assert.equal(duplicatePhotoRes.statusCode, 409);

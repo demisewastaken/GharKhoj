@@ -11,7 +11,7 @@ import {
   ListingDetailsSchema,
   ListListingsQuerySchema,
   ListingParamsSchema,
-  ListingSchema,
+  ListingResponseSchema,
   type Listing,
   type ListingCategory,
   type ListingDetails,
@@ -25,8 +25,10 @@ import {
   estimateWalkMinutesFromMeters,
   maxStraightLineMetersForWalk,
 } from '../utils/campuses.js';
-import { computeImagePHash } from '../utils/phash.js';
+import { computeImagePHash, hammingDistance, type PerceptualHashResult } from '../utils/phash.js';
 import { maskPhone } from '../utils/phone.js';
+
+const PHASH_DUPLICATE_THRESHOLD = 5;
 
 interface ListingRow {
   id: string;
@@ -41,6 +43,7 @@ interface ListingRow {
   longitude: number;
   capture_source: 'camera';
   photo_path: string | null;
+  photo_urls?: unknown;
   details?: unknown;
   owner_phone_e164: string;
   median_rent_paisa?: string | number | null;
@@ -51,6 +54,31 @@ interface ListingRow {
 function normalizeListingDetails(raw: unknown): ListingDetails {
   const parsed = ListingDetailsSchema.safeParse(raw ?? {});
   return parsed.success ? parsed.data : { amenities: [] };
+}
+
+function extractRawPhotoList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return raw.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+}
+
+function resolveRowPhotoUrls(
+  row: Pick<ListingRow, 'photo_path' | 'photo_urls'>,
+  storage: MediaStorageService,
+): string[] {
+  const rawList = extractRawPhotoList(row.photo_urls);
+  const resolved = rawList
+    .map((item) => storage.resolvePublicUrl(item))
+    .filter((url): url is string => Boolean(url));
+
+  if (resolved.length === 0 && row.photo_path) {
+    const single = storage.resolvePublicUrl(row.photo_path);
+    if (single) {
+      resolved.push(single);
+    }
+  }
+  return resolved;
 }
 
 function mapListingRow(row: ListingRow, storage: MediaStorageService): Listing {
@@ -69,6 +97,8 @@ function mapListingRow(row: ListingRow, storage: MediaStorageService): Listing {
       ? Number(row.distance_meters)
       : null;
 
+  const photoUrls = resolveRowPhotoUrls(row, storage);
+
   return {
     id: row.id,
     ownerId: row.owner_id,
@@ -81,7 +111,8 @@ function mapListingRow(row: ListingRow, storage: MediaStorageService): Listing {
     latitude: row.latitude,
     longitude: row.longitude,
     captureSource: row.capture_source,
-    photoUrl: storage.resolvePublicUrl(row.photo_path),
+    photoUrl: photoUrls[0] ?? null,
+    photoUrls,
     maskedPhone: maskPhone(row.owner_phone_e164),
     priceSignal: computePriceSignal(rentPaisa, medianParsed),
     estimatedWalkMinutes:
@@ -97,6 +128,14 @@ function mapListingRow(row: ListingRow, storage: MediaStorageService): Listing {
 const ErrorResponseSchema = z.object({
   error: z.string(),
 });
+
+function isRemoteOrStoredUrl(value: string): boolean {
+  return (
+    value.startsWith('http://') ||
+    value.startsWith('https://') ||
+    value.startsWith('/uploads/')
+  );
+}
 
 function decodeBase64Photo(rawBase64: string): Buffer {
   const cleaned = rawBase64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
@@ -130,7 +169,7 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
           querystring: ListListingsQuerySchema,
           response: {
             200: z.object({
-              items: z.array(ListingSchema),
+              items: z.array(ListingResponseSchema),
             }),
           },
         },
@@ -189,7 +228,7 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
            )
            SELECT l.id, l.owner_id, l.category, l.title, l.municipality, l.tole_landmark,
                   l.description, l.rent_paisa, l.latitude, l.longitude,
-                  l.capture_source, l.photo_path, l.details, u.phone_e164 AS owner_phone_e164,
+                  l.capture_source, l.photo_path, l.photo_urls, l.details, u.phone_e164 AS owner_phone_e164,
                   b.median_rent_paisa,
                   ${distanceSelect},
                   l.created_at
@@ -215,7 +254,7 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
         schema: {
           response: {
             200: z.object({
-              items: z.array(ListingSchema),
+              items: z.array(ListingResponseSchema),
             }),
             401: ErrorResponseSchema,
           },
@@ -236,7 +275,7 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
            )
            SELECT l.id, l.owner_id, l.category, l.title, l.municipality, l.tole_landmark,
                   l.description, l.rent_paisa, l.latitude, l.longitude,
-                  l.capture_source, l.photo_path, l.details, u.phone_e164 AS owner_phone_e164,
+                  l.capture_source, l.photo_path, l.photo_urls, l.details, u.phone_e164 AS owner_phone_e164,
                   b.median_rent_paisa,
                   NULL::double precision AS distance_meters,
                   l.created_at
@@ -261,7 +300,7 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
           params: ListingParamsSchema,
           querystring: ListingDetailQuerySchema,
           response: {
-            200: ListingSchema,
+            200: ListingResponseSchema,
             404: ErrorResponseSchema,
           },
         },
@@ -287,7 +326,7 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
            )
            SELECT l.id, l.owner_id, l.category, l.title, l.municipality, l.tole_landmark,
                   l.description, l.rent_paisa, l.latitude, l.longitude,
-                  l.capture_source, l.photo_path, l.details, u.phone_e164 AS owner_phone_e164,
+                  l.capture_source, l.photo_path, l.photo_urls, l.details, u.phone_e164 AS owner_phone_e164,
                   b.median_rent_paisa,
                   ${distanceSelect},
                   l.created_at
@@ -314,7 +353,7 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
         schema: {
           body: CreateListingBodySchema,
           response: {
-            201: ListingSchema,
+            201: ListingResponseSchema,
             400: ErrorResponseSchema,
             401: ErrorResponseSchema,
             409: ErrorResponseSchema,
@@ -328,44 +367,110 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
         }
 
         const body = request.body;
-        let photoBuffer: Buffer | null = null;
-        let phashBits: string | null = null;
-        let phashPopcount: number | null = null;
+        const rawPhotoInputs =
+          body.photoUrls ??
+          body.photosBase64 ??
+          (body.photoUrl ? [body.photoUrl] : body.photoBase64 ? [body.photoBase64] : []);
 
-        if (body.photoBase64) {
+        if (rawPhotoInputs.length > 5) {
+          return reply.code(400).send({ error: 'A maximum of 5 photos is allowed per listing.' });
+        }
+
+        interface PreparedPhoto {
+          kind: 'buffer' | 'url';
+          buffer?: Buffer;
+          url?: string;
+          hash?: PerceptualHashResult;
+        }
+
+        const preparedPhotos: PreparedPhoto[] = [];
+
+        for (const rawItem of rawPhotoInputs) {
+          if (isRemoteOrStoredUrl(rawItem)) {
+            preparedPhotos.push({ kind: 'url', url: rawItem });
+            continue;
+          }
+
           try {
-            photoBuffer = decodeBase64Photo(body.photoBase64);
-            const hash = await computeImagePHash(photoBuffer);
-            phashBits = hash.bitString;
-            phashPopcount = hash.popcount;
+            const buffer = decodeBase64Photo(rawItem);
+            const hash = await computeImagePHash(buffer);
+            preparedPhotos.push({ kind: 'buffer', buffer, hash });
           } catch {
             return reply.code(400).send({ error: 'Invalid image data' });
           }
+        }
 
-          const duplicateCheck = await deps.db.query<{ id: string }>(
-            `SELECT id
-             FROM listings
-             WHERE owner_id <> $1
-               AND phash IS NOT NULL
-               AND bit_count(phash # $2::bit(64)) <= 8
-             LIMIT 1`,
-            [authUser.id, phashBits],
-          );
+        const computedHashes = preparedPhotos
+          .map((p) => p.hash)
+          .filter((h): h is PerceptualHashResult => Boolean(h));
 
-          if (duplicateCheck.rows.length > 0) {
-            return reply.code(409).send({
-              error: 'Duplicate room photo detected across another account',
-            });
+        // Reject intra-listing duplicate photos (two identical/near-identical shots in one post)
+        for (let i = 0; i < computedHashes.length; i++) {
+          for (let j = i + 1; j < computedHashes.length; j++) {
+            const hA = computedHashes[i]!;
+            const hB = computedHashes[j]!;
+            if (hammingDistance(hA.bitString, hB.bitString) <= PHASH_DUPLICATE_THRESHOLD) {
+              return reply.code(400).send({
+                error: 'Duplicate photos detected in the same listing. Please capture distinct angles.',
+              });
+            }
           }
         }
 
-        const storedPhoto = photoBuffer ? await deps.storage.savePhoto(photoBuffer, 'jpg') : null;
+        // Cross-account anti-fraud pHash check across every submitted photo (#1..#5)
+        if (computedHashes.length > 0) {
+          const existingHashesRes = await deps.db.query<{
+            id: string;
+            phash_text: string | null;
+            image_phashes: unknown;
+          }>(
+            `SELECT id, phash::text AS phash_text, image_phashes
+             FROM listings
+             WHERE owner_id <> $1
+               AND (phash IS NOT NULL OR jsonb_array_length(image_phashes) > 0)`,
+            [authUser.id],
+          );
+
+          for (const existingRow of existingHashesRes.rows) {
+            const existingHashes = new Set<string>();
+            if (existingRow.phash_text) {
+              existingHashes.add(existingRow.phash_text);
+            }
+            for (const h of extractRawPhotoList(existingRow.image_phashes)) {
+              existingHashes.add(h);
+            }
+
+            for (const submitted of computedHashes) {
+              for (const existingHash of existingHashes) {
+                if (hammingDistance(submitted.bitString, existingHash) <= PHASH_DUPLICATE_THRESHOLD) {
+                  return reply.code(409).send({
+                    error: 'Duplicate room photo detected across another account',
+                  });
+                }
+              }
+            }
+          }
+        }
+
+        const storedPhotoKeys: string[] = [];
+        for (const item of preparedPhotos) {
+          if (item.kind === 'buffer' && item.buffer) {
+            const saved = await deps.storage.savePhoto(item.buffer, 'jpg');
+            storedPhotoKeys.push(saved.storageKey);
+          } else if (item.kind === 'url' && item.url) {
+            storedPhotoKeys.push(item.url);
+          }
+        }
 
         const resolvedToleLandmark =
           body.toleLandmark?.trim() ||
           body.landmark?.trim() ||
           body.details.secondaryAddress?.trim() ||
           `${body.municipality} (GPS Verified)`;
+
+        const primaryPhotoPath = storedPhotoKeys[0] ?? null;
+        const primaryHash = computedHashes[0] ?? null;
+        const allHashStrings = computedHashes.map((h) => h.bitString);
 
         const insertResult = await deps.db.query<Omit<ListingRow, 'owner_phone_e164'>>(
           `INSERT INTO listings (
@@ -380,14 +485,16 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
              longitude,
              capture_source,
              photo_path,
+             photo_urls,
              phash,
              phash_popcount,
+             image_phashes,
              details
            )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::bit(64), $13, $14::jsonb)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13::bit(64), $14, $15::jsonb, $16::jsonb)
            RETURNING id, owner_id, category, title, municipality, tole_landmark,
                      description, rent_paisa, latitude, longitude,
-                     capture_source, photo_path, details, created_at`,
+                     capture_source, photo_path, photo_urls, details, created_at`,
           [
             authUser.id,
             body.category,
@@ -399,9 +506,11 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
             body.latitude,
             body.longitude,
             body.captureSource,
-            storedPhoto ? storedPhoto.storageKey : null,
-            phashBits,
-            phashPopcount,
+            primaryPhotoPath,
+            JSON.stringify(storedPhotoKeys),
+            primaryHash ? primaryHash.bitString : null,
+            primaryHash ? primaryHash.popcount : null,
+            JSON.stringify(allHashStrings),
             JSON.stringify(body.details),
           ],
         );
@@ -503,8 +612,9 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
           id: string;
           owner_id: string;
           photo_path: string | null;
+          photo_urls: unknown;
         }>(
-          `SELECT id, owner_id, photo_path
+          `SELECT id, owner_id, photo_path, photo_urls
            FROM listings
            WHERE id = $1`,
           [id],
@@ -544,7 +654,11 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
           release?.();
         }
 
-        await deps.storage.deletePhoto(existing.photo_path);
+        const photoKeys = new Set<string>(extractRawPhotoList(existing.photo_urls));
+        if (existing.photo_path) {
+          photoKeys.add(existing.photo_path);
+        }
+        await Promise.all([...photoKeys].map((key) => deps.storage.deletePhoto(key)));
 
         return {
           deleted: true as const,

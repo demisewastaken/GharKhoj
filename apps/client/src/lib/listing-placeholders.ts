@@ -22,25 +22,71 @@ function deterministicIndex(id: string, length: number): number {
   return hash % length;
 }
 
+function getResolvedRemoteUrls(
+  listing: Pick<RoomListing, 'photoUrl' | 'photoUrls'>,
+): string[] {
+  const seen = new Set<string>();
+  const urls: string[] = [];
+
+  for (const raw of listing.photoUrls ?? []) {
+    const resolved = resolvePhotoUrl(raw);
+    if (resolved && !seen.has(resolved)) {
+      seen.add(resolved);
+      urls.push(resolved);
+    }
+  }
+
+  if (listing.photoUrl) {
+    const resolvedSingle = resolvePhotoUrl(listing.photoUrl);
+    if (resolvedSingle && !seen.has(resolvedSingle)) {
+      seen.add(resolvedSingle);
+      urls.unshift(resolvedSingle);
+    }
+  }
+
+  return urls;
+}
+
 /**
- * Returns the live camera photo URI when uploaded, or a deterministic
+ * Returns the live camera cover photo URI when uploaded, or a deterministic
  * realistic architectural room/hostel placeholder for seeded listings.
  */
-export function getListingImageSource(listing: Pick<RoomListing, 'id' | 'category' | 'photoUrl'>): {
+export function getListingImageSource(
+  listing: Pick<RoomListing, 'id' | 'category' | 'photoUrl' | 'photoUrls'>,
+): {
   source: ImageSourcePropType;
   isPlaceholder: boolean;
+  photoCount: number;
 } {
-  const remoteUri = resolvePhotoUrl(listing.photoUrl);
-  if (remoteUri) {
-    return { source: { uri: remoteUri }, isPlaceholder: false };
+  const remoteUrls = getResolvedRemoteUrls(listing);
+  if (remoteUrls.length > 0) {
+    return {
+      source: { uri: remoteUrls[0] },
+      isPlaceholder: false,
+      photoCount: remoteUrls.length,
+    };
   }
 
   const pool = listing.category === 'hostel' ? HOSTEL_PLACEHOLDERS : ROOM_FLAT_PLACEHOLDERS;
   // Pin the flagship Pulchowk sunny single room to room-1.jpg
   if (listing.id === '11111111-1111-4111-8111-111111111111') {
-    return { source: ROOM_FLAT_PLACEHOLDERS[0], isPlaceholder: true };
+    return { source: ROOM_FLAT_PLACEHOLDERS[0], isPlaceholder: true, photoCount: 1 };
   }
 
   const idx = deterministicIndex(listing.id, pool.length);
-  return { source: pool[idx] ?? pool[0], isPlaceholder: true };
+  return { source: pool[idx] ?? pool[0], isPlaceholder: true, photoCount: 1 };
+}
+
+/**
+ * Returns all gallery image sources (1..5) for a listing, falling back to
+ * its deterministic placeholder when no uploaded photos exist.
+ */
+export function getListingGallerySources(
+  listing: Pick<RoomListing, 'id' | 'category' | 'photoUrl' | 'photoUrls'>,
+): ImageSourcePropType[] {
+  const remoteUrls = getResolvedRemoteUrls(listing);
+  if (remoteUrls.length > 0) {
+    return remoteUrls.map((uri) => ({ uri }));
+  }
+  return [getListingImageSource(listing).source];
 }
