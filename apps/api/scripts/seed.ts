@@ -1,7 +1,8 @@
 import sharp from 'sharp';
 
-import { createPool } from '../src/db/pool.js';
+import { createPool, ensureListingsSchema } from '../src/db/pool.js';
 import { loadEnv } from '../src/env.js';
+import type { ListingDetails } from '../src/schemas/listing.js';
 import { computeImagePHash } from '../src/utils/phash.js';
 
 interface SeedOwner {
@@ -22,6 +23,7 @@ interface SeedListing {
   latitude: number;
   longitude: number;
   patternSeed: number;
+  details: ListingDetails;
 }
 
 const OWNERS: SeedOwner[] = [
@@ -45,6 +47,14 @@ const SEED_LISTINGS: SeedListing[] = [
     latitude: 27.6788,
     longitude: 85.3188,
     patternSeed: 1,
+    details: {
+      roomCount: '1 Single Room',
+      washroomType: 'Attached Washroom',
+      waterFacility: '24/7 Water Supply',
+      floorOrMeals: '1st Floor',
+      amenities: ['Bike Parking', 'Solar / Inverter Backup', 'High-Speed Wi-Fi'],
+      houseRules: 'Gate closes at 10:00 PM. Electricity billed by sub-meter.',
+    },
   },
   {
     id: '11111111-1111-4111-8111-111111111112',
@@ -58,6 +68,14 @@ const SEED_LISTINGS: SeedListing[] = [
     latitude: 27.6868,
     longitude: 85.3168,
     patternSeed: 2,
+    details: {
+      roomCount: '1 BHK',
+      washroomType: 'Attached Washroom',
+      waterFacility: 'Tanker + Boring Water',
+      floorOrMeals: '2nd Floor',
+      amenities: ['Private Kitchen', 'High-Speed Wi-Fi', 'Bike Parking', 'Solar / Inverter Backup'],
+      houseRules: '1 month security deposit. Suitable for 2 students or small family.',
+    },
   },
   {
     id: '11111111-1111-4111-8111-111111111113',
@@ -71,6 +89,14 @@ const SEED_LISTINGS: SeedListing[] = [
     latitude: 27.6805,
     longitude: 85.3082,
     patternSeed: 3,
+    details: {
+      seaterType: '2-Seater',
+      washroomType: 'Attached Washroom',
+      waterFacility: '24/7 Water + Hot Geyser',
+      floorOrMeals: '3 Meals + Tea Included',
+      amenities: ['Study Desk & Locker', 'High-Speed Wi-Fi', 'Laundry Service', 'CCTV & Warden'],
+      houseRules: 'Main gate entry until 9:30 PM. Quiet study hours 7–10 PM.',
+    },
   },
 
   // Kathmandu (Baneshwor, Kamalpokhari, Kirtipur)
@@ -86,6 +112,14 @@ const SEED_LISTINGS: SeedListing[] = [
     latitude: 27.7071,
     longitude: 85.3249,
     patternSeed: 4,
+    details: {
+      seaterType: '2-Seater',
+      washroomType: 'Floor-Shared Washroom',
+      waterFacility: '24/7 Water + Hot Geyser',
+      floorOrMeals: '3 Meals + Tea Included',
+      amenities: ['Study Desk & Locker', 'High-Speed Wi-Fi', 'Inverter Backup', 'Bike Parking'],
+      houseRules: 'Includes morning tea, khaja, and laundry twice a week.',
+    },
   },
   {
     id: '22222222-2222-4222-8222-222222222222',
@@ -99,6 +133,14 @@ const SEED_LISTINGS: SeedListing[] = [
     latitude: 27.6948,
     longitude: 85.3372,
     patternSeed: 5,
+    details: {
+      roomCount: '2 Rooms',
+      washroomType: 'Shared Washroom',
+      waterFacility: 'Scheduled / Melamchi Water',
+      floorOrMeals: '3rd+ Floor',
+      amenities: ['Bike Parking', 'High-Speed Wi-Fi', 'Solar / Inverter Backup'],
+      houseRules: 'Water Rs. 400/month flat. No loud gatherings after 10 PM.',
+    },
   },
   {
     id: '22222222-2222-4222-8222-222222222223',
@@ -112,6 +154,14 @@ const SEED_LISTINGS: SeedListing[] = [
     latitude: 27.6791,
     longitude: 85.2862,
     patternSeed: 6,
+    details: {
+      roomCount: '1 Single Room',
+      washroomType: 'Shared Washroom',
+      waterFacility: '24/7 Water Supply',
+      floorOrMeals: 'Ground Floor',
+      amenities: ['Bike Parking', 'High-Speed Wi-Fi'],
+      houseRules: 'No advance deposit required. Ideal for TU students.',
+    },
   },
   {
     id: '22222222-2222-4222-8222-222222222224',
@@ -125,6 +175,14 @@ const SEED_LISTINGS: SeedListing[] = [
     latitude: 27.6752,
     longitude: 85.2828,
     patternSeed: 7,
+    details: {
+      seaterType: '3-Seater',
+      washroomType: 'Floor-Shared Washroom',
+      waterFacility: '24/7 Water + Hot Geyser',
+      floorOrMeals: '3 Meals + Tea Included',
+      amenities: ['CCTV & Warden', 'Study Desk & Locker', 'High-Speed Wi-Fi', 'Inverter Backup'],
+      houseRules: '24-hour female warden on site. Gate closes at 8:30 PM.',
+    },
   },
 
   // Pokhara (Lakeside, Lamachaur)
@@ -140,6 +198,14 @@ const SEED_LISTINGS: SeedListing[] = [
     latitude: 28.2096,
     longitude: 83.9595,
     patternSeed: 8,
+    details: {
+      roomCount: '1 BHK',
+      washroomType: 'Attached Washroom',
+      waterFacility: 'Solar / Hot Water',
+      floorOrMeals: '2nd Floor',
+      amenities: ['Furnished', 'Private Kitchen', 'High-Speed Wi-Fi', 'Bike Parking'],
+      houseRules: 'Includes bed, wardrobe, and garden terrace access.',
+    },
   },
   {
     id: '33333333-3333-4333-8333-333333333332',
@@ -153,6 +219,14 @@ const SEED_LISTINGS: SeedListing[] = [
     latitude: 28.2546,
     longitude: 83.9765,
     patternSeed: 9,
+    details: {
+      roomCount: '1 Single Room',
+      washroomType: 'Shared Washroom',
+      waterFacility: '24/7 Water Supply',
+      floorOrMeals: '1st Floor',
+      amenities: ['Bike Parking', 'High-Speed Wi-Fi'],
+      houseRules: '3 minutes walk to WRC Lamachaur gate.',
+    },
   },
   {
     id: '33333333-3333-4333-8333-333333333333',
@@ -166,6 +240,14 @@ const SEED_LISTINGS: SeedListing[] = [
     latitude: 28.2571,
     longitude: 83.9742,
     patternSeed: 10,
+    details: {
+      seaterType: '2-Seater',
+      washroomType: 'Attached Washroom',
+      waterFacility: '24/7 Water + Hot Geyser',
+      floorOrMeals: '3 Meals + Tea Included',
+      amenities: ['Study Desk & Locker', 'High-Speed Wi-Fi', 'Laundry Service', 'Bike Parking'],
+      houseRules: 'Admission fee waived for full semester stays.',
+    },
   },
 
   // Bhaktapur (Suryabinayak)
@@ -181,6 +263,14 @@ const SEED_LISTINGS: SeedListing[] = [
     latitude: 27.6656,
     longitude: 85.4245,
     patternSeed: 11,
+    details: {
+      roomCount: '2 BHK',
+      washroomType: '2+ Washrooms',
+      waterFacility: 'Tanker + Boring Water',
+      floorOrMeals: '1st Floor',
+      amenities: ['Car Parking', 'Bike Parking', 'Private Kitchen', 'Solar / Inverter Backup'],
+      houseRules: 'Dedicated water meter. Long-term family or student group preferred.',
+    },
   },
   {
     id: '44444444-4444-4444-8444-444444444442',
@@ -194,6 +284,14 @@ const SEED_LISTINGS: SeedListing[] = [
     latitude: 27.6619,
     longitude: 85.4281,
     patternSeed: 12,
+    details: {
+      seaterType: '3-Seater',
+      washroomType: 'Floor-Shared Washroom',
+      waterFacility: '24/7 Water Supply',
+      floorOrMeals: '2 Meals Included',
+      amenities: ['Study Desk & Locker', 'High-Speed Wi-Fi', 'CCTV & Warden'],
+      houseRules: 'Home-style dal bhat twice daily with evening tea.',
+    },
   },
 ];
 
@@ -231,6 +329,8 @@ async function main() {
   const pool = createPool(env.DATABASE_URL, env.DATABASE_SSL === 'true');
 
   try {
+    await ensureListingsSchema(pool);
+
     for (const owner of OWNERS) {
       await pool.query(
         `INSERT INTO users (id, phone_e164, full_name)
@@ -258,9 +358,10 @@ async function main() {
            longitude,
            capture_source,
            phash,
-           phash_popcount
+           phash_popcount,
+           details
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'camera', $11::bit(64), $12)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'camera', $11::bit(64), $12, $13::jsonb)
          ON CONFLICT (id)
          DO UPDATE SET
            category = EXCLUDED.category,
@@ -272,7 +373,8 @@ async function main() {
            latitude = EXCLUDED.latitude,
            longitude = EXCLUDED.longitude,
            phash = EXCLUDED.phash,
-           phash_popcount = EXCLUDED.phash_popcount`,
+           phash_popcount = EXCLUDED.phash_popcount,
+           details = EXCLUDED.details`,
         [
           item.id,
           item.ownerId,
@@ -286,6 +388,7 @@ async function main() {
           item.longitude,
           bitString,
           popcount,
+          JSON.stringify(item.details),
         ],
       );
     }

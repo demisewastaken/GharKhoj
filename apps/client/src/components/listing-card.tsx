@@ -9,6 +9,7 @@ import {
   type CampusId,
   formatCategoryLabel,
   getCampusLabel,
+  getListingKeySpecs,
   requestOwnerCall,
   type RoomListing,
 } from '@/lib/listings';
@@ -30,6 +31,7 @@ export function ListingCard({
 
   const { source: imageSource } = getListingImageSource(listing);
   const campusLabel = getCampusLabel(selectedCampus);
+  const keySpecs = getListingKeySpecs(listing);
 
   function openDetail() {
     router.push({
@@ -102,6 +104,18 @@ export function ListingCard({
               </Text>
             </View>
 
+            {keySpecs.length > 0 && (
+              <View className="mt-0.5 flex-row flex-wrap items-center gap-1.5">
+                {keySpecs.map((spec) => (
+                  <View
+                    key={spec}
+                    className="rounded-lg border border-[#F0E6E6] bg-[#FAF6F6] px-2 py-0.5">
+                    <Text className="text-[11px] font-medium text-[#242424]">{spec}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+
             {listing.estimatedWalkMinutes !== null && campusLabel && (
               <Text className="text-xs font-semibold text-[#A71930]">
                 ~{listing.estimatedWalkMinutes} min walk to {campusLabel}
@@ -127,22 +141,32 @@ export function ListingCard({
                 </Text>
               </View>
 
-              <Pressable
-                disabled={calling}
-                onPress={(e) => {
-                  e.stopPropagation();
-                  void handleCallOwner();
-                }}
-                className={`min-h-[44px] w-full items-center justify-center rounded-xl px-4 py-2.5 ${
-                  calling ? 'bg-[#881326]' : 'bg-[#A71930]'
-                }`}>
-                <Text className="text-sm font-semibold text-white">
-                  {calling ? 'Dialing...' : token ? 'Call Owner' : 'Verify to Call'}
-                </Text>
-              </Pressable>
+              <View className="flex-row gap-2.5">
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    openDetail();
+                  }}
+                  className="min-h-[44px] flex-1 items-center justify-center rounded-xl border border-[#A71930] bg-[#FCEBED] px-3 py-2.5">
+                  <Text className="text-sm font-semibold text-[#A71930]">Details</Text>
+                </Pressable>
+                <Pressable
+                  disabled={calling}
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    void handleCallOwner();
+                  }}
+                  className={`min-h-[44px] flex-1 items-center justify-center rounded-xl px-3 py-2.5 ${
+                    calling ? 'bg-[#881326]' : 'bg-[#A71930]'
+                  }`}>
+                  <Text className="text-sm font-semibold text-white">
+                    {calling ? 'Dialing...' : token ? 'Call Owner' : 'Verify to Call'}
+                  </Text>
+                </Pressable>
+              </View>
             </View>
           ) : (
-            <View className="mt-1 flex-row items-end justify-between border-t border-[#F0E6E6] pt-3">
+            <View className="mt-1 flex-row flex-wrap items-end justify-between gap-3 border-t border-[#F0E6E6] pt-3">
               <View>
                 <Text className="text-[11px] font-medium text-[#5C5454]">Monthly Rent</Text>
                 <Text className="text-lg font-extrabold text-[#A71930] sm:text-xl">
@@ -151,19 +175,29 @@ export function ListingCard({
                 <Text className="text-xs text-[#5C5454]">Owner: {listing.maskedPhone}</Text>
               </View>
 
-              <Pressable
-                disabled={calling}
-                onPress={(e) => {
-                  e.stopPropagation();
-                  void handleCallOwner();
-                }}
-                className={`min-h-[44px] items-center justify-center rounded-xl px-4 py-2.5 ${
-                  calling ? 'bg-[#881326]' : 'bg-[#A71930]'
-                }`}>
-                <Text className="text-sm font-semibold text-white">
-                  {calling ? 'Dialing...' : token ? 'Call Owner' : 'Verify to Call'}
-                </Text>
-              </Pressable>
+              <View className="flex-row items-center gap-2">
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    openDetail();
+                  }}
+                  className="min-h-[44px] items-center justify-center rounded-xl border border-[#A71930] bg-[#FCEBED] px-4 py-2.5">
+                  <Text className="text-sm font-semibold text-[#A71930]">Details</Text>
+                </Pressable>
+                <Pressable
+                  disabled={calling}
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    void handleCallOwner();
+                  }}
+                  className={`min-h-[44px] items-center justify-center rounded-xl px-4 py-2.5 ${
+                    calling ? 'bg-[#881326]' : 'bg-[#A71930]'
+                  }`}>
+                  <Text className="text-sm font-semibold text-white">
+                    {calling ? 'Dialing...' : token ? 'Call Owner' : 'Verify to Call'}
+                  </Text>
+                </Pressable>
+              </View>
             </View>
           )}
 

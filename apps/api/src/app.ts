@@ -9,7 +9,7 @@ import {
 } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
-import { createPool } from './db/pool.js';
+import { createPool, ensureListingsSchema } from './db/pool.js';
 import type { AppEnv } from './env.js';
 import { createAuthRoutes } from './routes/auth.js';
 import { createHealthRoute } from './routes/health.js';
@@ -84,6 +84,8 @@ export async function buildApp(env: AppEnv, options: BuildAppOptions = {}): Prom
       await ownedPool.end();
     });
   }
+
+  await ensureListingsSchema(db);
 
   const otpService = new OtpService(db, {
     hashSecret: env.JWT_SECRET,

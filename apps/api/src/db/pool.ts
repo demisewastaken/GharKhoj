@@ -43,6 +43,12 @@ export interface DatabaseHealthResult {
   postgisVersion: string | null;
 }
 
+export async function ensureListingsSchema(pool: QueryableDb): Promise<void> {
+  await pool.query(
+    `ALTER TABLE listings ADD COLUMN IF NOT EXISTS details JSONB NOT NULL DEFAULT '{}'::jsonb`,
+  );
+}
+
 export async function checkDatabaseHealth(pool: QueryableDb): Promise<DatabaseHealthResult> {
   try {
     const result = await pool.query<{ postgis_version?: string }>(

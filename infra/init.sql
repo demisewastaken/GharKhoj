@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS listings (
   photo_path TEXT,
   phash BIT(64),
   phash_popcount SMALLINT,
+  details JSONB NOT NULL DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -80,7 +81,8 @@ INSERT INTO listings (
   rent_paisa,
   latitude,
   longitude,
-  capture_source
+  capture_source,
+  details
 )
 VALUES
   (
@@ -94,7 +96,8 @@ VALUES
     850000,
     27.6788,
     85.3188,
-    'camera'
+    'camera',
+    '{"roomCount":"1 Single Room","washroomType":"Attached Washroom","waterFacility":"24/7 Water Supply","floorOrMeals":"1st Floor","amenities":["Bike Parking","Solar / Inverter Backup","High-Speed Wi-Fi"],"houseRules":"Gate closes at 10:00 PM. 1 month rent advance."}'::jsonb
   ),
   (
     '22222222-2222-4222-8222-222222222222',
@@ -107,6 +110,7 @@ VALUES
     1250000,
     27.7033,
     85.3227,
-    'camera'
+    'camera',
+    '{"seaterType":"2-Seater","washroomType":"Attached Washroom","waterFacility":"24/7 Water + Hot Geyser","floorOrMeals":"3 Meals + Tea Included","amenities":["Study Desk & Locker","High-Speed Wi-Fi","Inverter Backup","Laundry Service"],"houseRules":"Quiet study hours after 9:30 PM."}'::jsonb
   )
 ON CONFLICT (id) DO NOTHING;

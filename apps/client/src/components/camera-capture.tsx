@@ -8,9 +8,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/lib/auth';
 import {
   createListing,
+  HOSTEL_SPEC_OPTIONS,
   type ListingCategory,
   MUNICIPALITIES,
   type Municipality,
+  ROOM_FLAT_SPEC_OPTIONS,
 } from '@/lib/listings';
 import { parseNprToPaisa } from '@/lib/money';
 
@@ -20,6 +22,41 @@ interface LockedCapture {
   readonly latitude: number;
   readonly longitude: number;
   readonly capturedAt: string;
+}
+
+function SelectorPillGroup({
+  label,
+  options,
+  selected,
+  onSelect,
+}: {
+  label: string;
+  options: readonly string[];
+  selected: string;
+  onSelect: (value: string) => void;
+}) {
+  return (
+    <View className="gap-2">
+      <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">{label}</Text>
+      <View className="flex-row flex-wrap gap-2">
+        {options.map((opt) => {
+          const active = selected === opt;
+          return (
+            <Pressable
+              key={opt}
+              onPress={() => onSelect(opt)}
+              className={`min-h-[44px] justify-center rounded-full border px-3.5 py-2 ${
+                active ? 'border-[#A71930] bg-[#A71930]' : 'border-[#EADDDD] bg-white'
+              }`}>
+              <Text className={`text-xs font-semibold ${active ? 'text-white' : 'text-[#242424]'}`}>
+                {opt}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
 }
 
 /**
@@ -43,10 +80,45 @@ export function CameraCapture() {
   const [toleLandmark, setToleLandmark] = useState('');
   const [rentNpr, setRentNpr] = useState('');
   const [description, setDescription] = useState('');
+
+  // Nepal-specific Room / Flat & Hostel specs
+  const [roomOrSeater, setRoomOrSeater] = useState<string>(ROOM_FLAT_SPEC_OPTIONS.rooms[0]);
+  const [washroomType, setWashroomType] = useState<string>(ROOM_FLAT_SPEC_OPTIONS.washroom[0]);
+  const [waterFacility, setWaterFacility] = useState<string>(ROOM_FLAT_SPEC_OPTIONS.water[0]);
+  const [floorOrMeals, setFloorOrMeals] = useState<string>(ROOM_FLAT_SPEC_OPTIONS.floor[1]);
+  const [amenities, setAmenities] = useState<string[]>([
+    'Bike Parking',
+    'High-Speed Wi-Fi',
+  ]);
+  const [houseRules, setHouseRules] = useState('');
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const cameraRef = useRef<CameraView | null>(null);
+
+  function handleCategorySwitch(next: ListingCategory) {
+    setCategory(next);
+    if (next === 'room_flat') {
+      setRoomOrSeater(ROOM_FLAT_SPEC_OPTIONS.rooms[0]);
+      setWashroomType(ROOM_FLAT_SPEC_OPTIONS.washroom[0]);
+      setWaterFacility(ROOM_FLAT_SPEC_OPTIONS.water[0]);
+      setFloorOrMeals(ROOM_FLAT_SPEC_OPTIONS.floor[1]);
+      setAmenities(['Bike Parking', 'High-Speed Wi-Fi']);
+    } else {
+      setRoomOrSeater(HOSTEL_SPEC_OPTIONS.seater[1]);
+      setWashroomType(HOSTEL_SPEC_OPTIONS.washroom[0]);
+      setWaterFacility(HOSTEL_SPEC_OPTIONS.water[0]);
+      setFloorOrMeals(HOSTEL_SPEC_OPTIONS.meals[0]);
+      setAmenities(['Study Desk & Locker', 'High-Speed Wi-Fi']);
+    }
+  }
+
+  function toggleAmenity(item: string) {
+    setAmenities((prev) =>
+      prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item],
+    );
+  }
 
   if (!token || !user) {
     return (
@@ -190,6 +262,16 @@ export function CameraCapture() {
         longitude: capture.longitude,
         captureSource: 'camera',
         photoBase64: capture.base64,
+        details: {
+          ...(category === 'room_flat'
+            ? { roomCount: roomOrSeater }
+            : { seaterType: roomOrSeater }),
+          washroomType,
+          waterFacility,
+          floorOrMeals,
+          amenities,
+          ...(houseRules.trim() ? { houseRules: houseRules.trim() } : {}),
+        },
       });
 
       setCapture(null);
@@ -197,6 +279,7 @@ export function CameraCapture() {
       setToleLandmark('');
       setRentNpr('');
       setDescription('');
+      setHouseRules('');
       router.push('/my-listings');
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Failed to publish listing.');
@@ -206,6 +289,11 @@ export function CameraCapture() {
   }
 
   if (capture) {
+    const isHostel = category === 'hostel';
+    const amenityOptions = isHostel
+      ? HOSTEL_SPEC_OPTIONS.amenities
+      : ROOM_FLAT_SPEC_OPTIONS.amenities;
+
     return (
       <View className="gap-5">
         <View className="overflow-hidden rounded-2xl border border-[#EADDDD] bg-white">
@@ -245,7 +333,7 @@ export function CameraCapture() {
               ).map((option) => (
                 <Pressable
                   key={option.id}
-                  onPress={() => setCategory(option.id)}
+                  onPress={() => handleCategorySwitch(option.id)}
                   className={`min-h-[44px] flex-1 items-center justify-center rounded-xl border py-2.5 ${
                     category === option.id
                       ? 'border-[#A71930] bg-[#A71930]'
@@ -269,7 +357,11 @@ export function CameraCapture() {
             <TextInput
               value={title}
               onChangeText={setTitle}
-              placeholder="e.g., Sunny Single Room with Attached Bathroom"
+              placeholder={
+                isHostel
+                  ? 'e.g., Kamalpokhari Scholar Boys Hostel'
+                  : 'e.g., Sunny Single Room with Attached Bathroom'
+              }
               placeholderTextColor="#8E8484"
               style={{ fontSize: 16 }}
               className="min-h-[44px] rounded-xl border border-[#EADDDD] bg-white px-3.5 py-2.5 text-[#242424]"
@@ -330,19 +422,96 @@ export function CameraCapture() {
             />
           </View>
 
+          {/* Nepal-Specific Property Specifications */}
+          <View className="gap-4 rounded-xl border border-[#EADDDD] bg-white p-4">
+            <Text className="text-xs font-extrabold uppercase tracking-wider text-[#A71930]">
+              {isHostel ? 'Hostel Specifications' : 'Room & Flat Specifications'}
+            </Text>
+
+            <SelectorPillGroup
+              label={isHostel ? 'Seater Type' : 'Rooms'}
+              options={isHostel ? HOSTEL_SPEC_OPTIONS.seater : ROOM_FLAT_SPEC_OPTIONS.rooms}
+              selected={roomOrSeater}
+              onSelect={setRoomOrSeater}
+            />
+
+            <SelectorPillGroup
+              label="Washroom"
+              options={isHostel ? HOSTEL_SPEC_OPTIONS.washroom : ROOM_FLAT_SPEC_OPTIONS.washroom}
+              selected={washroomType}
+              onSelect={setWashroomType}
+            />
+
+            <SelectorPillGroup
+              label="Water Facility"
+              options={isHostel ? HOSTEL_SPEC_OPTIONS.water : ROOM_FLAT_SPEC_OPTIONS.water}
+              selected={waterFacility}
+              onSelect={setWaterFacility}
+            />
+
+            <SelectorPillGroup
+              label={isHostel ? 'Meals' : 'Floor'}
+              options={isHostel ? HOSTEL_SPEC_OPTIONS.meals : ROOM_FLAT_SPEC_OPTIONS.floor}
+              selected={floorOrMeals}
+              onSelect={setFloorOrMeals}
+            />
+
+            <View className="gap-2">
+              <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
+                Facilities &amp; Essentials (Multi-Select)
+              </Text>
+              <View className="flex-row flex-wrap gap-2">
+                {amenityOptions.map((item) => {
+                  const active = amenities.includes(item);
+                  return (
+                    <Pressable
+                      key={item}
+                      onPress={() => toggleAmenity(item)}
+                      className={`min-h-[44px] justify-center rounded-full border px-3.5 py-2 ${
+                        active ? 'border-[#A71930] bg-[#A71930]' : 'border-[#EADDDD] bg-white'
+                      }`}>
+                      <Text
+                        className={`text-xs font-semibold ${
+                          active ? 'text-white' : 'text-[#242424]'
+                        }`}>
+                        {active ? `✓ ${item}` : item}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          </View>
+
           <View className="gap-1.5">
             <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
-              Short Description / Amenities
+              Short Description
             </Text>
             <TextInput
               value={description}
               onChangeText={setDescription}
               multiline
               numberOfLines={3}
-              placeholder="e.g., 24/7 water, solar backup, Wi-Fi, bike parking"
+              placeholder="e.g., Bright room with terrace access, quiet study neighborhood"
               placeholderTextColor="#8E8484"
               style={{ fontSize: 16 }}
               className="min-h-24 rounded-xl border border-[#EADDDD] bg-white px-3.5 py-2.5 text-[#242424]"
+            />
+          </View>
+
+          <View className="gap-1.5">
+            <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
+              Additional Notes / House Rules (Optional)
+            </Text>
+            <TextInput
+              value={houseRules}
+              onChangeText={setHouseRules}
+              multiline
+              numberOfLines={2}
+              placeholder="e.g., Gate closes at 10 PM, electricity by sub-meter, 1 month deposit"
+              placeholderTextColor="#8E8484"
+              style={{ fontSize: 16 }}
+              className="min-h-20 rounded-xl border border-[#EADDDD] bg-white px-3.5 py-2.5 text-[#242424]"
             />
           </View>
 

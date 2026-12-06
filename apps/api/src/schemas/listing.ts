@@ -19,6 +19,17 @@ export type Campus = z.infer<typeof CampusSchema>;
 
 export const PriceSignalSchema = z.enum(['fair_price', 'great_deal', 'unusually_low']);
 
+export const ListingDetailsSchema = z.object({
+  roomCount: z.string().trim().max(80).optional(),
+  seaterType: z.string().trim().max(80).optional(),
+  washroomType: z.string().trim().max(80).optional(),
+  waterFacility: z.string().trim().max(100).optional(),
+  floorOrMeals: z.string().trim().max(80).optional(),
+  amenities: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
+  houseRules: z.string().trim().max(400).optional(),
+});
+export type ListingDetails = z.infer<typeof ListingDetailsSchema>;
+
 export const ListingSchema = z.object({
   id: z.string().uuid(),
   ownerId: z.string().uuid(),
@@ -35,6 +46,7 @@ export const ListingSchema = z.object({
   maskedPhone: z.string().min(3),
   priceSignal: PriceSignalSchema,
   estimatedWalkMinutes: z.number().int().positive().nullable(),
+  details: ListingDetailsSchema.default({ amenities: [] }),
   createdAt: z.string(),
 });
 
@@ -49,6 +61,7 @@ export const CreateListingBodySchema = z.object({
   longitude: z.number().min(-180).max(180),
   captureSource: z.literal('camera'),
   photoBase64: z.string().trim().min(16).max(8_000_000).nullable().default(null),
+  details: ListingDetailsSchema.default({ amenities: [] }),
 });
 
 export const ListListingsQuerySchema = z.object({

@@ -14,6 +14,51 @@ export type CampusId = (typeof CAMPUSES)[number]['id'];
 export type WalkMinutesOption = 10 | 20 | 30;
 export type PriceSignal = 'fair_price' | 'great_deal' | 'unusually_low';
 
+export interface ListingDetails {
+  roomCount?: string;
+  seaterType?: string;
+  washroomType?: string;
+  waterFacility?: string;
+  floorOrMeals?: string;
+  amenities: string[];
+  houseRules?: string;
+}
+
+export const ROOM_FLAT_SPEC_OPTIONS = {
+  rooms: ['1 Single Room', '2 Rooms', '1 BHK', '2 BHK', '3 BHK'],
+  washroom: ['Attached Washroom', 'Shared Washroom', '2+ Washrooms'],
+  water: [
+    '24/7 Water Supply',
+    'Tanker + Boring Water',
+    'Scheduled / Melamchi Water',
+    'Solar / Hot Water',
+  ],
+  floor: ['Ground Floor', '1st Floor', '2nd Floor', '3rd+ Floor'],
+  amenities: [
+    'Bike Parking',
+    'Car Parking',
+    'Solar / Inverter Backup',
+    'High-Speed Wi-Fi',
+    'Furnished',
+    'Private Kitchen',
+  ],
+} as const;
+
+export const HOSTEL_SPEC_OPTIONS = {
+  seater: ['1-Seater (Single)', '2-Seater', '3-Seater', '4-Seater'],
+  washroom: ['Attached Washroom', 'Floor-Shared Washroom'],
+  water: ['24/7 Water + Hot Geyser', '24/7 Water Supply', 'Scheduled Water'],
+  meals: ['3 Meals + Tea Included', '2 Meals Included', 'Optional Mess'],
+  amenities: [
+    'Study Desk & Locker',
+    'High-Speed Wi-Fi',
+    'Inverter Backup',
+    'Laundry Service',
+    'CCTV & Warden',
+    'Bike Parking',
+  ],
+} as const;
+
 export interface RoomListing {
   id: string;
   ownerId: string;
@@ -30,6 +75,7 @@ export interface RoomListing {
   maskedPhone: string;
   priceSignal: PriceSignal;
   estimatedWalkMinutes: number | null;
+  details: ListingDetails;
   createdAt: string;
 }
 
@@ -62,6 +108,7 @@ export interface CreateListingInput {
   longitude: number;
   captureSource: 'camera';
   photoBase64: string | null;
+  details: ListingDetails;
 }
 
 export interface CallOwnerResult {
@@ -90,6 +137,14 @@ export const SAMPLE_LISTINGS: RoomListing[] = [
     maskedPhone: '98********',
     priceSignal: 'great_deal',
     estimatedWalkMinutes: null,
+    details: {
+      roomCount: '1 Single Room',
+      washroomType: 'Attached Washroom',
+      waterFacility: '24/7 Water Supply',
+      floorOrMeals: '1st Floor',
+      amenities: ['Bike Parking', 'Solar / Inverter Backup', 'High-Speed Wi-Fi'],
+      houseRules: 'Gate closes at 10:00 PM. Electricity billed by sub-meter.',
+    },
     createdAt: '2026-12-06T00:00:00.000Z',
   },
   {
@@ -108,6 +163,14 @@ export const SAMPLE_LISTINGS: RoomListing[] = [
     maskedPhone: '98********',
     priceSignal: 'fair_price',
     estimatedWalkMinutes: null,
+    details: {
+      roomCount: '1 BHK',
+      washroomType: 'Attached Washroom',
+      waterFacility: 'Tanker + Boring Water',
+      floorOrMeals: '2nd Floor',
+      amenities: ['Private Kitchen', 'High-Speed Wi-Fi', 'Bike Parking', 'Solar / Inverter Backup'],
+      houseRules: '1 month security deposit. Suitable for 2 students or small family.',
+    },
     createdAt: '2026-12-06T00:00:00.000Z',
   },
   {
@@ -126,6 +189,14 @@ export const SAMPLE_LISTINGS: RoomListing[] = [
     maskedPhone: '98********',
     priceSignal: 'fair_price',
     estimatedWalkMinutes: null,
+    details: {
+      seaterType: '2-Seater',
+      washroomType: 'Attached Washroom',
+      waterFacility: '24/7 Water + Hot Geyser',
+      floorOrMeals: '3 Meals + Tea Included',
+      amenities: ['Study Desk & Locker', 'High-Speed Wi-Fi', 'Laundry Service', 'CCTV & Warden'],
+      houseRules: 'Main gate entry until 9:30 PM. Quiet study hours 7–10 PM.',
+    },
     createdAt: '2026-12-06T00:00:00.000Z',
   },
 
@@ -146,6 +217,14 @@ export const SAMPLE_LISTINGS: RoomListing[] = [
     maskedPhone: '98********',
     priceSignal: 'fair_price',
     estimatedWalkMinutes: null,
+    details: {
+      seaterType: '2-Seater',
+      washroomType: 'Floor-Shared Washroom',
+      waterFacility: '24/7 Water + Hot Geyser',
+      floorOrMeals: '3 Meals + Tea Included',
+      amenities: ['Study Desk & Locker', 'High-Speed Wi-Fi', 'Inverter Backup', 'Bike Parking'],
+      houseRules: 'Includes morning tea, khaja, and laundry twice a week.',
+    },
     createdAt: '2026-12-06T00:00:00.000Z',
   },
   {
@@ -164,6 +243,14 @@ export const SAMPLE_LISTINGS: RoomListing[] = [
     maskedPhone: '98********',
     priceSignal: 'fair_price',
     estimatedWalkMinutes: null,
+    details: {
+      roomCount: '2 Rooms',
+      washroomType: 'Shared Washroom',
+      waterFacility: 'Scheduled / Melamchi Water',
+      floorOrMeals: '3rd+ Floor',
+      amenities: ['Bike Parking', 'High-Speed Wi-Fi', 'Solar / Inverter Backup'],
+      houseRules: 'Water Rs. 400/month flat. No loud gatherings after 10 PM.',
+    },
     createdAt: '2026-12-06T00:00:00.000Z',
   },
   {
@@ -182,6 +269,14 @@ export const SAMPLE_LISTINGS: RoomListing[] = [
     maskedPhone: '98********',
     priceSignal: 'great_deal',
     estimatedWalkMinutes: null,
+    details: {
+      roomCount: '1 Single Room',
+      washroomType: 'Shared Washroom',
+      waterFacility: '24/7 Water Supply',
+      floorOrMeals: 'Ground Floor',
+      amenities: ['Bike Parking', 'High-Speed Wi-Fi'],
+      houseRules: 'No advance deposit required. Ideal for TU students.',
+    },
     createdAt: '2026-12-06T00:00:00.000Z',
   },
   {
@@ -200,6 +295,14 @@ export const SAMPLE_LISTINGS: RoomListing[] = [
     maskedPhone: '98********',
     priceSignal: 'great_deal',
     estimatedWalkMinutes: null,
+    details: {
+      seaterType: '3-Seater',
+      washroomType: 'Floor-Shared Washroom',
+      waterFacility: '24/7 Water + Hot Geyser',
+      floorOrMeals: '3 Meals + Tea Included',
+      amenities: ['CCTV & Warden', 'Study Desk & Locker', 'High-Speed Wi-Fi', 'Inverter Backup'],
+      houseRules: '24-hour female warden on site. Gate closes at 8:30 PM.',
+    },
     createdAt: '2026-12-06T00:00:00.000Z',
   },
 
@@ -220,6 +323,14 @@ export const SAMPLE_LISTINGS: RoomListing[] = [
     maskedPhone: '98********',
     priceSignal: 'fair_price',
     estimatedWalkMinutes: null,
+    details: {
+      roomCount: '1 BHK',
+      washroomType: 'Attached Washroom',
+      waterFacility: 'Solar / Hot Water',
+      floorOrMeals: '2nd Floor',
+      amenities: ['Furnished', 'Private Kitchen', 'High-Speed Wi-Fi', 'Bike Parking'],
+      houseRules: 'Includes bed, wardrobe, and garden terrace access.',
+    },
     createdAt: '2026-12-06T00:00:00.000Z',
   },
   {
@@ -238,6 +349,14 @@ export const SAMPLE_LISTINGS: RoomListing[] = [
     maskedPhone: '98********',
     priceSignal: 'great_deal',
     estimatedWalkMinutes: null,
+    details: {
+      roomCount: '1 Single Room',
+      washroomType: 'Shared Washroom',
+      waterFacility: '24/7 Water Supply',
+      floorOrMeals: '1st Floor',
+      amenities: ['Bike Parking', 'High-Speed Wi-Fi'],
+      houseRules: '3 minutes walk to WRC Lamachaur gate.',
+    },
     createdAt: '2026-12-06T00:00:00.000Z',
   },
   {
@@ -256,6 +375,14 @@ export const SAMPLE_LISTINGS: RoomListing[] = [
     maskedPhone: '98********',
     priceSignal: 'fair_price',
     estimatedWalkMinutes: null,
+    details: {
+      seaterType: '2-Seater',
+      washroomType: 'Attached Washroom',
+      waterFacility: '24/7 Water + Hot Geyser',
+      floorOrMeals: '3 Meals + Tea Included',
+      amenities: ['Study Desk & Locker', 'High-Speed Wi-Fi', 'Laundry Service', 'Bike Parking'],
+      houseRules: 'Admission fee waived for full semester stays.',
+    },
     createdAt: '2026-12-06T00:00:00.000Z',
   },
 
@@ -276,6 +403,14 @@ export const SAMPLE_LISTINGS: RoomListing[] = [
     maskedPhone: '98********',
     priceSignal: 'fair_price',
     estimatedWalkMinutes: null,
+    details: {
+      roomCount: '2 BHK',
+      washroomType: '2+ Washrooms',
+      waterFacility: 'Tanker + Boring Water',
+      floorOrMeals: '1st Floor',
+      amenities: ['Car Parking', 'Bike Parking', 'Private Kitchen', 'Solar / Inverter Backup'],
+      houseRules: 'Dedicated water meter. Long-term family or student group preferred.',
+    },
     createdAt: '2026-12-06T00:00:00.000Z',
   },
   {
@@ -294,9 +429,32 @@ export const SAMPLE_LISTINGS: RoomListing[] = [
     maskedPhone: '98********',
     priceSignal: 'fair_price',
     estimatedWalkMinutes: null,
+    details: {
+      seaterType: '3-Seater',
+      washroomType: 'Floor-Shared Washroom',
+      waterFacility: '24/7 Water Supply',
+      floorOrMeals: '2 Meals Included',
+      amenities: ['Study Desk & Locker', 'High-Speed Wi-Fi', 'CCTV & Warden'],
+      houseRules: 'Home-style dal bhat twice daily with evening tea.',
+    },
     createdAt: '2026-12-06T00:00:00.000Z',
   },
 ];
+
+export function getListingKeySpecs(listing: RoomListing): string[] {
+  const d = listing.details;
+  if (!d) return [];
+  const specs: string[] = [];
+  const primary = listing.category === 'hostel' ? d.seaterType ?? d.roomCount : d.roomCount ?? d.seaterType;
+  if (primary) specs.push(primary);
+  if (d.washroomType) specs.push(d.washroomType);
+  if (listing.category === 'hostel' && d.floorOrMeals) {
+    specs.push(d.floorOrMeals);
+  } else if (d.waterFacility) {
+    specs.push(d.waterFacility);
+  }
+  return specs.slice(0, 3);
+}
 
 export function getCampusLabel(campusId?: CampusId | null): string | null {
   if (!campusId) return null;

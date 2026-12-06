@@ -1,12 +1,4 @@
-import { useRouter } from 'expo-router';
-import {
-  Tabs,
-  TabList,
-  TabTrigger,
-  TabSlot,
-  type TabTriggerSlotProps,
-  type TabListProps,
-} from 'expo-router/ui';
+import { usePathname, useRouter } from 'expo-router';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -15,6 +7,16 @@ import { useApiHealth } from '@/lib/api-health';
 import { useAuth } from '@/lib/auth';
 
 type NavTabId = 'index' | 'explore' | 'capture' | 'my-listings' | 'login';
+
+type NavHref = '/' | '/explore' | '/capture' | '/my-listings' | '/login';
+
+const NAV_ITEMS: ReadonlyArray<{ id: NavTabId; href: NavHref; label: string }> = [
+  { id: 'index', href: '/', label: 'Listings' },
+  { id: 'explore', href: '/explore', label: 'OSM Map' },
+  { id: 'capture', href: '/capture', label: 'Post' },
+  { id: 'my-listings', href: '/my-listings', label: 'My Listings' },
+  { id: 'login', href: '/login', label: 'Account' },
+];
 
 function NavIcon({ tab, active }: { tab: NavTabId; active: boolean }) {
   const color = active ? '#A71930' : '#5C5454';
@@ -169,102 +171,26 @@ function NavIcon({ tab, active }: { tab: NavTabId; active: boolean }) {
 
 export default function AppTabs() {
   const { user } = useAuth();
+  const { apiStatus } = useApiHealth();
   const { width } = useWindowDimensions();
-  const isMobile = width < 768;
-
-  return (
-    <Tabs>
-      <TabSlot style={{ height: '100%' }} />
-      <TabList asChild>
-        <CustomTabList isMobile={isMobile}>
-          <TabTrigger name="index" href="/" asChild>
-            <TabButton tabId="index" isMobile={isMobile}>
-              Listings
-            </TabButton>
-          </TabTrigger>
-          <TabTrigger name="explore" href="/explore" asChild>
-            <TabButton tabId="explore" isMobile={isMobile}>
-              OSM Map
-            </TabButton>
-          </TabTrigger>
-          <TabTrigger name="capture" href="/capture" asChild>
-            <TabButton tabId="capture" isMobile={isMobile}>
-              Post
-            </TabButton>
-          </TabTrigger>
-          <TabTrigger name="my-listings" href="/my-listings" asChild>
-            <TabButton tabId="my-listings" isMobile={isMobile}>
-              My Listings
-            </TabButton>
-          </TabTrigger>
-          <TabTrigger name="login" href="/login" asChild>
-            <TabButton tabId="login" isMobile={isMobile} showDot={Boolean(user)}>
-              {isMobile ? 'Account' : user ? user.maskedPhone : 'Account'}
-            </TabButton>
-          </TabTrigger>
-        </CustomTabList>
-      </TabList>
-    </Tabs>
-  );
-}
-
-export function TabButton({
-  children,
-  isFocused,
-  tabId,
-  isMobile,
-  showDot,
-  ref: _ref,
-  ...props
-}: TabTriggerSlotProps & { tabId?: NavTabId; isMobile?: boolean; showDot?: boolean }) {
-  const active = Boolean(isFocused);
-
-  if (isMobile) {
-    return (
-      <Pressable {...props} className="min-h-[48px] flex-1 items-center justify-center py-1">
-        <View
-          className={`items-center justify-center rounded-xl px-2 py-1 ${
-            active ? 'bg-[#FCEBED]' : 'bg-transparent'
-          }`}>
-          <View className="relative">
-            {tabId ? <NavIcon tab={tabId} active={active} /> : null}
-            {showDot && (
-              <View className="absolute -top-0.5 -right-1 h-2 w-2 rounded-full border border-white bg-[#A71930]" />
-            )}
-          </View>
-          <Text
-            numberOfLines={1}
-            className={`mt-0.5 text-[10px] ${
-              active ? 'font-bold text-[#A71930]' : 'font-medium text-[#5C5454]'
-            }`}>
-            {children}
-          </Text>
-        </View>
-      </Pressable>
-    );
-  }
-
-  return (
-    <Pressable {...props}>
-      <View
-        className={`min-h-[44px] justify-center rounded-full px-4 py-2 ${
-          active ? 'bg-[#A71930]' : 'bg-transparent'
-        }`}>
-        <Text className={`text-sm font-semibold ${active ? 'text-white' : 'text-[#242424]'}`}>
-          {children}
-        </Text>
-      </View>
-    </Pressable>
-  );
-}
-
-export function CustomTabList({
-  isMobile,
-  ...props
-}: TabListProps & { isMobile?: boolean }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { apiStatus } = useApiHealth();
+  const pathname = usePathname();
+  const isMobile = width < 768;
+
+  function isActiveRoute(href: NavHref): boolean {
+    if (href === '/') {
+      return pathname === '/' || pathname === '';
+    }
+    return pathname === href || pathname.startsWith(`${href}/`);
+  }
+
+  function navigateTab(href: NavHref) {
+    if (isActiveRoute(href)) {
+      return;
+    }
+    router.replace(href);
+  }
 
   if (isMobile) {
     return (
@@ -277,7 +203,7 @@ export function CustomTabList({
           }}
           className="fixed top-0 left-0 right-0 z-30 flex-row items-center justify-between border-b border-[#EADDDD] px-4 pb-2.5">
           <Pressable
-            onPress={() => router.replace('/')}
+            onPress={() => navigateTab('/')}
             className="min-h-[44px] justify-center py-0.5">
             <BrandLogoPlaceholder size="sm" />
           </Pressable>
@@ -304,10 +230,37 @@ export function CustomTabList({
 
         {/* Fixed Bottom Tab Bar */}
         <View
-          {...props}
           style={{ backgroundColor: 'rgba(255, 255, 255, 0.98)' }}
           className="pb-safe-nav fixed bottom-0 left-0 right-0 z-30 flex-row items-center border-t border-[#EADDDD] px-1 pt-1 shadow-sm">
-          {props.children}
+          {NAV_ITEMS.map((item) => {
+            const active = isActiveRoute(item.href);
+            const showDot = item.id === 'login' && Boolean(user);
+            return (
+              <Pressable
+                key={item.id}
+                onPress={() => navigateTab(item.href)}
+                className="min-h-[48px] flex-1 items-center justify-center py-1">
+                <View
+                  className={`items-center justify-center rounded-xl px-2 py-1 ${
+                    active ? 'bg-[#FCEBED]' : 'bg-transparent'
+                  }`}>
+                  <View className="relative">
+                    <NavIcon tab={item.id} active={active} />
+                    {showDot && (
+                      <View className="absolute -top-0.5 -right-1 h-2 w-2 rounded-full border border-white bg-[#A71930]" />
+                    )}
+                  </View>
+                  <Text
+                    numberOfLines={1}
+                    className={`mt-0.5 text-[10px] ${
+                      active ? 'font-bold text-[#A71930]' : 'font-medium text-[#5C5454]'
+                    }`}>
+                    {item.label}
+                  </Text>
+                </View>
+              </Pressable>
+            );
+          })}
         </View>
       </>
     );
@@ -315,7 +268,6 @@ export function CustomTabList({
 
   return (
     <View
-      {...props}
       style={{
         paddingTop: Math.max(insets.top, 10),
         backgroundColor: 'rgba(255, 255, 255, 0.96)',
@@ -323,11 +275,31 @@ export function CustomTabList({
       className="fixed top-0 left-0 right-0 z-30 items-center border-b border-[#EADDDD] px-4 pb-2.5">
       <View className="w-full max-w-4xl flex-row flex-wrap items-center justify-between gap-2">
         <Pressable
-          onPress={() => router.replace('/')}
+          onPress={() => navigateTab('/')}
           className="mr-auto min-h-[44px] justify-center py-0.5">
           <BrandLogoPlaceholder size="sm" />
         </Pressable>
-        <View className="flex-row flex-wrap items-center gap-1">{props.children}</View>
+        <View className="flex-row flex-wrap items-center gap-1">
+          {NAV_ITEMS.map((item) => {
+            const active = isActiveRoute(item.href);
+            const label = item.id === 'login' && user ? user.maskedPhone : item.label;
+            return (
+              <Pressable key={item.id} onPress={() => navigateTab(item.href)}>
+                <View
+                  className={`min-h-[44px] justify-center rounded-full px-4 py-2 ${
+                    active ? 'bg-[#A71930]' : 'bg-transparent'
+                  }`}>
+                  <Text
+                    className={`text-sm font-semibold ${
+                      active ? 'text-white' : 'text-[#242424]'
+                    }`}>
+                    {label}
+                  </Text>
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
     </View>
   );

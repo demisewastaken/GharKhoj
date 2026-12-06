@@ -8,11 +8,13 @@ import {
   CreateListingBodySchema,
   DeleteListingResponseSchema,
   ListingDetailQuerySchema,
+  ListingDetailsSchema,
   ListListingsQuerySchema,
   ListingParamsSchema,
   ListingSchema,
   type Listing,
   type ListingCategory,
+  type ListingDetails,
   type Municipality,
 } from '../schemas/listing.js';
 import type { QueryableDb } from '../services/otp.js';
@@ -39,10 +41,16 @@ interface ListingRow {
   longitude: number;
   capture_source: 'camera';
   photo_path: string | null;
+  details?: unknown;
   owner_phone_e164: string;
   median_rent_paisa?: string | number | null;
   distance_meters?: number | string | null;
   created_at: Date | string;
+}
+
+function normalizeListingDetails(raw: unknown): ListingDetails {
+  const parsed = ListingDetailsSchema.safeParse(raw ?? {});
+  return parsed.success ? parsed.data : { amenities: [] };
 }
 
 function mapListingRow(row: ListingRow, storage: MediaStorageService): Listing {
@@ -80,6 +88,7 @@ function mapListingRow(row: ListingRow, storage: MediaStorageService): Listing {
       distanceParsed !== null && Number.isFinite(distanceParsed)
         ? estimateWalkMinutesFromMeters(distanceParsed)
         : null,
+    details: normalizeListingDetails(row.details),
     createdAt:
       row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
   };
@@ -176,7 +185,7 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
            )
            SELECT l.id, l.owner_id, l.category, l.title, l.municipality, l.tole_landmark,
                   l.description, l.rent_paisa, l.latitude, l.longitude,
-                  l.capture_source, l.photo_path, u.phone_e164 AS owner_phone_e164,
+                  l.capture_source, l.photo_path, l.details, u.phone_e164 AS owner_phone_e164,
                   b.median_rent_paisa,
                   ${distanceSelect},
                   l.created_at
@@ -223,7 +232,7 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
            )
            SELECT l.id, l.owner_id, l.category, l.title, l.municipality, l.tole_landmark,
                   l.description, l.rent_paisa, l.latitude, l.longitude,
-                  l.capture_source, l.photo_path, u.phone_e164 AS owner_phone_e164,
+                  l.capture_source, l.photo_path, l.details, u.phone_e164 AS owner_phone_e164,
                   b.median_rent_paisa,
                   NULL::double precision AS distance_meters,
                   l.created_at
@@ -274,7 +283,7 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
            )
            SELECT l.id, l.owner_id, l.category, l.title, l.municipality, l.tole_landmark,
                   l.description, l.rent_paisa, l.latitude, l.longitude,
-                  l.capture_source, l.photo_path, u.phone_e164 AS owner_phone_e164,
+                  l.capture_source, l.photo_path, l.details, u.phone_e164 AS owner_phone_e164,
                   b.median_rent_paisa,
                   ${distanceSelect},
                   l.created_at
@@ -362,12 +371,13 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
              capture_source,
              photo_path,
              phash,
-             phash_popcount
+             phash_popcount,
+             details
            )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::bit(64), $13)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::bit(64), $13, $14::jsonb)
            RETURNING id, owner_id, category, title, municipality, tole_landmark,
                      description, rent_paisa, latitude, longitude,
-                     capture_source, photo_path, created_at`,
+                     capture_source, photo_path, details, created_at`,
           [
             authUser.id,
             body.category,
@@ -382,6 +392,7 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
             storedPhoto ? storedPhoto.storageKey : null,
             phashBits,
             phashPopcount,
+            JSON.stringify(body.details),
           ],
         );
 

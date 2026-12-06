@@ -1,11 +1,18 @@
 import '../global.css';
 
-import { DefaultTheme, ThemeProvider, usePathname, useRootNavigationState, useRouter } from 'expo-router';
+import {
+  DefaultTheme,
+  Stack,
+  ThemeProvider,
+  usePathname,
+  useRootNavigationState,
+  useRouter,
+} from 'expo-router';
 import Head from 'expo-router/head';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
-import { Platform } from 'react-native';
+import { Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import AppTabs from '@/components/app-tabs';
@@ -63,7 +70,8 @@ export default function RootLayout() {
     if (isReload && normalizedPath !== '/' && normalizedPath !== '/privacy') {
       router.replace('/');
     }
-  }, [pathname, rootNavigationState?.key, router]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rootNavigationState?.key, router]);
 
   return (
     <SafeAreaProvider>
@@ -81,7 +89,14 @@ export default function RootLayout() {
         <ApiHealthProvider>
           <ThemeProvider value={GharKhojLightTheme}>
             <StatusBar style="dark" />
-            <AppTabs />
+            {Platform.OS === 'web' ? (
+              <View className="flex-1 bg-[#FAF6F6]">
+                <Stack screenOptions={{ headerShown: false, animation: 'none' }} />
+                <AppTabs />
+              </View>
+            ) : (
+              <AppTabs />
+            )}
           </ThemeProvider>
         </ApiHealthProvider>
       </AuthProvider>

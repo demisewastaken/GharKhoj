@@ -47,6 +47,7 @@ interface MemListing {
   photo_path: string | null;
   phash: string | null;
   phash_popcount: number | null;
+  details: unknown;
   created_at: Date;
 }
 
@@ -81,6 +82,10 @@ class InMemoryDb implements QueryableDb {
 
     if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') {
       return { rows: [], rowCount: 0, command: sql, oid: 0, fields: [] };
+    }
+
+    if (sql.startsWith('ALTER TABLE listings ADD COLUMN IF NOT EXISTS details')) {
+      return { rows: [], rowCount: 0, command: 'ALTER', oid: 0, fields: [] };
     }
 
     if (sql === 'SELECT PostGIS_Version() AS postgis_version') {
@@ -237,6 +242,7 @@ class InMemoryDb implements QueryableDb {
         photoPath,
         phash,
         phashPopcount,
+        detailsRaw,
       ] = values as [
         string,
         'room_flat' | 'hostel',
@@ -251,6 +257,7 @@ class InMemoryDb implements QueryableDb {
         string | null,
         string | null,
         number | null,
+        string,
       ];
       const row: MemListing = {
         id: crypto.randomUUID(),
@@ -267,6 +274,7 @@ class InMemoryDb implements QueryableDb {
         photo_path: photoPath,
         phash,
         phash_popcount: phashPopcount,
+        details: typeof detailsRaw === 'string' ? JSON.parse(detailsRaw) : detailsRaw,
         created_at: new Date(),
       };
       this.listings.push(row);
@@ -553,12 +561,23 @@ test('GharKhoj API full MVP + anti-fraud + college commute flow', async () => {
         longitude: 85.3195,
         captureSource: 'camera',
         photoBase64: gradientPhotoBase64,
+        details: {
+          roomCount: '1 Single Room',
+          washroomType: 'Attached Washroom',
+          waterFacility: '24/7 Water Supply',
+          floorOrMeals: '1st Floor',
+          amenities: ['Bike Parking', 'Solar / Inverter Backup'],
+          houseRules: 'Gate closes at 10 PM.',
+        },
       },
     });
     assert.equal(createRes.statusCode, 201);
     const created = createRes.json();
     assert.equal(created.maskedPhone, '98********');
     assert.equal(created.priceSignal, 'fair_price');
+    assert.equal(created.details.roomCount, '1 Single Room');
+    assert.equal(created.details.washroomType, 'Attached Washroom');
+    assert.deepEqual(created.details.amenities, ['Bike Parking', 'Solar / Inverter Backup']);
 
     const storedFilename = path.basename(created.photoUrl);
     await access(path.join(uploadDir, storedFilename));

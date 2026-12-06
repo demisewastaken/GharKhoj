@@ -26,6 +26,18 @@ import {
 } from '@/lib/listings';
 import { formatPaisaToNpr } from '@/lib/money';
 
+function SpecItem({ label, value }: { label: string; value?: string }) {
+  if (!value) return null;
+  return (
+    <View className="min-w-[140px] flex-1 rounded-xl border border-[#F0E6E6] bg-[#FAF6F6] p-3">
+      <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
+        {label}
+      </Text>
+      <Text className="mt-1 text-sm font-semibold text-[#242424]">{value}</Text>
+    </View>
+  );
+}
+
 export default function ListingDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -114,6 +126,20 @@ export default function ListingDetailScreen() {
   }
 
   const { source: imageSource } = getListingImageSource(listing);
+  const details = listing.details ?? { amenities: [] };
+  const isHostel = listing.category === 'hostel';
+  const primaryRoomOrSeater = isHostel
+    ? details.seaterType ?? details.roomCount
+    : details.roomCount ?? details.seaterType;
+  const hasSpecs = Boolean(
+    primaryRoomOrSeater ||
+      details.washroomType ||
+      details.waterFacility ||
+      details.floorOrMeals ||
+      details.amenities.length > 0 ||
+      details.houseRules,
+  );
+
   const webTopPad = Platform.OS === 'web' ? (isMobile ? 'pt-20' : 'pt-24') : 'pt-4';
   const webBottomPad = Platform.OS === 'web' && isMobile ? 'pb-48' : 'pb-36';
 
@@ -174,6 +200,55 @@ export default function ListingDetailScreen() {
                 {formatPaisaToNpr(listing.rentPaisa)}
               </Text>
             </View>
+
+            {hasSpecs && (
+              <View className="gap-3 border-t border-[#F0E6E6] pt-4">
+                <Text className="text-xs font-bold uppercase tracking-wider text-[#A71930]">
+                  Room &amp; Facility Specifications
+                </Text>
+
+                <View className="flex-row flex-wrap gap-2.5">
+                  <SpecItem
+                    label={isHostel ? 'Seater' : 'Rooms'}
+                    value={primaryRoomOrSeater}
+                  />
+                  <SpecItem label="Washroom" value={details.washroomType} />
+                  <SpecItem label="Water Facility" value={details.waterFacility} />
+                  <SpecItem
+                    label={isHostel ? 'Meals' : 'Floor'}
+                    value={details.floorOrMeals}
+                  />
+                </View>
+
+                {details.amenities.length > 0 && (
+                  <View className="gap-1.5 pt-1">
+                    <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
+                      Included Facilities
+                    </Text>
+                    <View className="flex-row flex-wrap gap-2">
+                      {details.amenities.map((amenity) => (
+                        <View
+                          key={amenity}
+                          className="rounded-full border border-[#F3D0D5] bg-[#FCEBED] px-3 py-1">
+                          <Text className="text-xs font-semibold text-[#A71930]">✓ {amenity}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                )}
+
+                {details.houseRules && (
+                  <View className="rounded-xl border border-[#EADDDD] bg-[#FAF6F6] p-3">
+                    <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
+                      House Rules &amp; Utility Notes
+                    </Text>
+                    <Text className="mt-1 text-sm leading-5 text-[#242424]">
+                      {details.houseRules}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            )}
 
             <View className="border-t border-[#F0E6E6] pt-4">
               <Text className="text-xs font-semibold uppercase tracking-wider text-[#5C5454]">
