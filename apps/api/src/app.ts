@@ -57,6 +57,8 @@ export async function buildApp(env: AppEnv, options: BuildAppOptions = {}): Prom
 
   await app.register(cors, {
     origin: parseCorsOrigin(env.CORS_ORIGINS),
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
   });
 
   const ownedPool = options.db

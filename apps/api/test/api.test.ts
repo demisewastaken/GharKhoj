@@ -187,6 +187,12 @@ class InMemoryDb implements QueryableDb {
       return { rows: rows as unknown as R[], rowCount: rows.length, command: 'SELECT', oid: 0, fields: [] };
     }
 
+    if (sql.startsWith('DELETE FROM call_logs WHERE listing_id = $1')) {
+      const [listingId] = values as [string];
+      this.callLogs = this.callLogs.filter((c) => c.listing_id !== listingId);
+      return { rows: [], rowCount: 1, command: 'DELETE', oid: 0, fields: [] };
+    }
+
     if (sql.startsWith('DELETE FROM call_logs')) {
       const [userId] = values as [string];
       const ownedListingIds = new Set(
@@ -672,13 +678,36 @@ test('GharKhoj API full MVP + anti-fraud + college commute flow', async () => {
     });
     assert.equal(forbiddenDelete.statusCode, 403);
 
+    const corsPreflight = await app.inject({
+      method: 'OPTIONS',
+      url: `/api/v1/listings/${created.id}`,
+      headers: {
+        origin: 'https://gharkhoj-client.vercel.app',
+        'access-control-request-method': 'DELETE',
+        'access-control-request-headers': 'authorization',
+      },
+    });
+    assert.ok(corsPreflight.statusCode === 204 || corsPreflight.statusCode === 200);
+    assert.match(String(corsPreflight.headers['access-control-allow-methods']), /DELETE/);
+
     const ownerDelete = await app.inject({
       method: 'DELETE',
       url: `/api/v1/listings/${created.id}`,
       headers: { authorization: `Bearer ${owner1Token}` },
     });
     assert.equal(ownerDelete.statusCode, 200);
+    assert.deepEqual(ownerDelete.json(), { deleted: true, id: created.id });
     await assert.rejects(() => access(path.join(uploadDir, storedFilename)));
+
+    const listAfterDelete = await app.inject({
+      method: 'GET',
+      url: '/api/v1/listings',
+    });
+    assert.equal(listAfterDelete.statusCode, 200);
+    assert.equal(
+      listAfterDelete.json().items.some((item: { id: string }) => item.id === created.id),
+      false,
+    );
 
     // 9. DELETE /api/v1/auth/me cascading deletion (user, listings, photos, call logs)
     const kuStoredFilename = path.basename(kuListingRes.json().photoUrl);

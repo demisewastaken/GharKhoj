@@ -138,7 +138,11 @@ export default function MyListingsScreen() {
             </View>
           ) : (
             <View className="gap-4">
-              {error && <Text className="text-sm font-medium text-[#D64550]">{error}</Text>}
+              {error && (
+                <View className="rounded-xl border border-[#F3D0D5] bg-[#FCEBED] px-4 py-3">
+                  <Text className="text-sm font-medium text-[#A71930]">{error}</Text>
+                </View>
+              )}
 
               {loading && <Text className="text-sm text-[#5C5454]">Loading your listings...</Text>}
 

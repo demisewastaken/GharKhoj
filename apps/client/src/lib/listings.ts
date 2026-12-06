@@ -569,7 +569,14 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
  */
 export async function fetchWithRetry(
   url: string,
-  options: { signal?: AbortSignal; maxAttempts?: number; timeoutMs?: number } = {},
+  options: {
+    signal?: AbortSignal;
+    maxAttempts?: number;
+    timeoutMs?: number;
+    method?: string;
+    headers?: Record<string, string>;
+    body?: BodyInit;
+  } = {},
 ): Promise<Response> {
   const maxAttempts = options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -587,7 +594,12 @@ export async function fetchWithRetry(
     options.signal?.addEventListener('abort', forwardAbort, { once: true });
 
     try {
-      const response = await fetch(url, { signal: controller.signal });
+      const response = await fetch(url, {
+        method: options.method,
+        headers: options.headers,
+        body: options.body,
+        signal: controller.signal,
+      });
       if (response.status >= 500 && attempt < maxAttempts) {
         lastError = new Error(`Server waking up (${response.status})`);
       } else {
@@ -660,7 +672,7 @@ export async function fetchListingById(
 }
 
 export async function fetchMyListings(token: string): Promise<RoomListing[]> {
-  const response = await fetch(`${API_BASE_URL}/api/v1/listings/mine`, {
+  const response = await fetchWithRetry(`${API_BASE_URL}/api/v1/listings/mine`, {
     headers: {
       Authorization: `Bearer ${token}`,
     },
@@ -709,14 +721,17 @@ export async function requestOwnerCall(
 }
 
 export async function deleteListing(token: string, listingId: string): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/api/v1/listings/${listingId}`, {
-    method: 'DELETE',
-    headers: {
-      Authorization: `Bearer ${token}`,
+  const response = await fetchWithRetry(
+    `${API_BASE_URL}/api/v1/listings/${encodeURIComponent(listingId)}`,
+    {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
     },
-  });
+  );
   if (!response.ok) {
-    const errBody = (await response.json().catch(() => ({}))) as { error?: string };
-    throw new Error(errBody.error ?? `Delete failed (${response.status})`);
+    const errBody = (await response.json().catch(() => ({}))) as { message?: string; error?: string };
+    throw new Error(errBody.message ?? errBody.error ?? `Delete failed (${response.status})`);
   }
 }

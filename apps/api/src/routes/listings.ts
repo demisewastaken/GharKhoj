@@ -107,8 +107,12 @@ function decodeBase64Photo(rawBase64: string): Buffer {
   return buffer;
 }
 
+interface TransactionalDb extends QueryableDb {
+  connect?: () => Promise<QueryableDb & { release: () => void }>;
+}
+
 export interface ListingsRoutesDeps {
-  db: QueryableDb;
+  db: TransactionalDb;
   storage: MediaStorageService;
   jwtSecret: string;
 }
@@ -515,10 +519,30 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
           return reply.code(403).send({ error: 'Only the listing owner can delete this listing' });
         }
 
-        await deps.db.query(`DELETE FROM listings WHERE id = $1 AND owner_id = $2`, [
-          id,
-          authUser.id,
-        ]);
+        const client = deps.db.connect ? await deps.db.connect() : deps.db;
+        const release =
+          'release' in client && typeof client.release === 'function'
+            ? () => client.release()
+            : undefined;
+
+        try {
+          await client.query('BEGIN');
+          await client.query(`DELETE FROM call_logs WHERE listing_id = $1`, [id]);
+          await client.query(`DELETE FROM listings WHERE id = $1 AND owner_id = $2`, [
+            id,
+            authUser.id,
+          ]);
+          await client.query('COMMIT');
+        } catch (err) {
+          try {
+            await client.query('ROLLBACK');
+          } catch {
+            // Ignore rollback errors
+          }
+          throw err;
+        } finally {
+          release?.();
+        }
 
         await deps.storage.deletePhoto(existing.photo_path);
 
