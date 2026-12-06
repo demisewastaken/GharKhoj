@@ -1,0 +1,12 @@
+node_modules/
+.expo/
+dist/
+build/
+.env
+.env.*
+!.env.example
+apps/api/uploads/*
+*.tsbuildinfo
+*.aab
+*.apk
+.DS_Store

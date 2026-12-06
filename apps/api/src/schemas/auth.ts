@@ -1,0 +1,38 @@
+import { z } from 'zod';
+
+import { NEPALI_PHONE_E164_REGEX } from '../utils/phone.js';
+
+export const NepaliPhoneSchema = z
+  .string()
+  .trim()
+  .regex(NEPALI_PHONE_E164_REGEX, 'Phone must be a valid Nepali mobile number (+97797XXXXXXXX or +97798XXXXXXXX)');
+
+export const RequestOtpBodySchema = z.object({
+  phoneE164: NepaliPhoneSchema,
+});
+
+export const RequestOtpResponseSchema = z.object({
+  ok: z.literal(true),
+  delivery: z.enum(['whatsapp', 'dev']),
+  expiresInSeconds: z.number().int().positive(),
+  devOtp: z.string().length(6).optional(),
+});
+
+export const VerifyOtpBodySchema = z.object({
+  phoneE164: NepaliPhoneSchema,
+  code: z.string().trim().regex(/^\d{6}$/, 'OTP code must be 6 digits'),
+  fullName: z.string().trim().min(2).max(120).optional(),
+});
+
+export const UserProfileSchema = z.object({
+  id: z.string().uuid(),
+  phoneE164: NepaliPhoneSchema,
+  maskedPhone: z.string(),
+  fullName: z.string().nullable(),
+  createdAt: z.string(),
+});
+
+export const VerifyOtpResponseSchema = z.object({
+  token: z.string().min(1),
+  user: UserProfileSchema,
+});

@@ -1,0 +1,87 @@
+import { z } from 'zod';
+
+/**
+ * Rule 1: All money is represented as integer paisa (BIGINT in PostgreSQL).
+ */
+export const PaisaSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+
+/**
+ * Strictly two categories for MVP; extensible enum.
+ */
+export const ListingCategorySchema = z.enum(['room_flat', 'hostel']);
+export type ListingCategory = z.infer<typeof ListingCategorySchema>;
+
+export const MunicipalitySchema = z.enum(['Kathmandu', 'Lalitpur', 'Pokhara', 'Bhaktapur']);
+export type Municipality = z.infer<typeof MunicipalitySchema>;
+
+export const CampusSchema = z.enum(['pulchowk', 'ku', 'tu', 'islington']);
+export type Campus = z.infer<typeof CampusSchema>;
+
+export const PriceSignalSchema = z.enum(['fair_price', 'great_deal', 'unusually_low']);
+
+export const ListingSchema = z.object({
+  id: z.string().uuid(),
+  ownerId: z.string().uuid(),
+  category: ListingCategorySchema,
+  title: z.string().min(3).max(160),
+  municipality: MunicipalitySchema,
+  toleLandmark: z.string().min(2).max(200),
+  description: z.string().max(1000),
+  rentPaisa: PaisaSchema,
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  captureSource: z.literal('camera'),
+  photoUrl: z.string().min(1).nullable(),
+  maskedPhone: z.string().min(3),
+  priceSignal: PriceSignalSchema,
+  estimatedWalkMinutes: z.number().int().positive().nullable(),
+  createdAt: z.string(),
+});
+
+export const CreateListingBodySchema = z.object({
+  category: ListingCategorySchema,
+  title: z.string().trim().min(3).max(160),
+  municipality: MunicipalitySchema,
+  toleLandmark: z.string().trim().min(2).max(200),
+  description: z.string().trim().max(1000).default(''),
+  rentPaisa: PaisaSchema,
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  captureSource: z.literal('camera'),
+  photoBase64: z.string().trim().min(16).max(8_000_000).nullable().default(null),
+});
+
+export const ListListingsQuerySchema = z.object({
+  category: ListingCategorySchema.optional(),
+  municipality: MunicipalitySchema.optional(),
+  maxRentPaisa: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
+  q: z.string().trim().min(1).max(120).optional(),
+  campus: CampusSchema.optional(),
+  maxWalkMinutes: z.coerce
+    .number()
+    .int()
+    .refine((v) => v === 10 || v === 20 || v === 30, 'maxWalkMinutes must be 10, 20, or 30')
+    .optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+export const ListingParamsSchema = z.object({
+  id: z.string().uuid(),
+});
+
+export const ListingDetailQuerySchema = z.object({
+  campus: CampusSchema.optional(),
+});
+
+export const CallListingResponseSchema = z.object({
+  dialUri: z.string().startsWith('tel:'),
+  maskedPhone: z.string().min(3),
+});
+
+export const DeleteListingResponseSchema = z.object({
+  deleted: z.literal(true),
+  id: z.string().uuid(),
+});
+
+export type Listing = z.infer<typeof ListingSchema>;

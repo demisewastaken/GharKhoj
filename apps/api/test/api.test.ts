@@ -1,0 +1,734 @@
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { access, mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import type { QueryResult, QueryResultRow } from 'pg';
+import sharp from 'sharp';
+
+import { buildApp, parseCorsOrigin } from '../src/app.js';
+import { buildPgPoolConfig } from '../src/db/pool.js';
+import type { AppEnv } from '../src/env.js';
+import type { QueryableDb } from '../src/services/otp.js';
+import { haversineDistanceMeters, maxStraightLineMetersForWalk } from '../src/utils/campuses.js';
+import { hammingDistance } from '../src/utils/phash.js';
+import { SlidingWindowRateLimiter } from '../src/utils/rate-limit.js';
+
+interface MemUser {
+  id: string;
+  phone_e164: string;
+  full_name: string | null;
+  created_at: Date;
+}
+
+interface MemOtp {
+  id: string;
+  phone_e164: string;
+  code_hash: string;
+  expires_at: Date;
+  attempts: number;
+  created_at: Date;
+}
+
+interface MemListing {
+  id: string;
+  owner_id: string;
+  category: 'room_flat' | 'hostel';
+  title: string;
+  municipality: 'Kathmandu' | 'Lalitpur' | 'Pokhara' | 'Bhaktapur';
+  tole_landmark: string;
+  description: string;
+  rent_paisa: string;
+  latitude: number;
+  longitude: number;
+  capture_source: 'camera';
+  photo_path: string | null;
+  phash: string | null;
+  phash_popcount: number | null;
+  created_at: Date;
+}
+
+function medianOf(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) {
+    return sorted[mid] ?? null;
+  }
+  return ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
+}
+
+class InMemoryDb implements QueryableDb {
+  users: MemUser[] = [];
+  otps: MemOtp[] = [];
+  listings: MemListing[] = [];
+  callLogs: Array<{ id: string; listing_id: string; caller_id: string; created_at: Date }> = [];
+
+  private medianFor(municipality: string, category: string): number | null {
+    const rents = this.listings
+      .filter((l) => l.municipality === municipality && l.category === category)
+      .map((l) => Number.parseInt(l.rent_paisa, 10));
+    return medianOf(rents);
+  }
+
+  async query<R extends QueryResultRow = QueryResultRow>(
+    text: string,
+    values: unknown[] = [],
+  ): Promise<QueryResult<R>> {
+    const sql = text.replace(/\s+/g, ' ').trim();
+
+    if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') {
+      return { rows: [], rowCount: 0, command: sql, oid: 0, fields: [] };
+    }
+
+    if (sql === 'SELECT PostGIS_Version() AS postgis_version') {
+      return {
+        rows: [{ postgis_version: '3.7 USE_GEOS=1' } as unknown as R],
+        rowCount: 1,
+        command: 'SELECT',
+        oid: 0,
+        fields: [],
+      };
+    }
+
+    if (sql.startsWith('INSERT INTO otp_codes')) {
+      const [phone, hash, expiresAt] = values as [string, string, string];
+      this.otps.push({
+        id: crypto.randomUUID(),
+        phone_e164: phone,
+        code_hash: hash,
+        expires_at: new Date(expiresAt),
+        attempts: 0,
+        created_at: new Date(),
+      });
+      return { rows: [], rowCount: 1, command: 'INSERT', oid: 0, fields: [] };
+    }
+
+    if (sql.startsWith('SELECT id, phone_e164, code_hash, expires_at, attempts FROM otp_codes')) {
+      const [phone] = values as [string];
+      const matches = this.otps
+        .filter((o) => o.phone_e164 === phone)
+        .sort((a, b) => b.created_at.getTime() - a.created_at.getTime());
+      return {
+        rows: matches.slice(0, 1) as unknown as R[],
+        rowCount: matches.length ? 1 : 0,
+        command: 'SELECT',
+        oid: 0,
+        fields: [],
+      };
+    }
+
+    if (sql.startsWith('UPDATE otp_codes SET attempts = attempts + 1')) {
+      const [id] = values as [string];
+      const row = this.otps.find((o) => o.id === id);
+      if (row) row.attempts += 1;
+      return { rows: [], rowCount: row ? 1 : 0, command: 'UPDATE', oid: 0, fields: [] };
+    }
+
+    if (sql.startsWith('DELETE FROM otp_codes')) {
+      const [phone] = values as [string];
+      this.otps = this.otps.filter((o) => o.phone_e164 !== phone);
+      return { rows: [], rowCount: 1, command: 'DELETE', oid: 0, fields: [] };
+    }
+
+    if (sql.startsWith('INSERT INTO users')) {
+      const [phone, fullName] = values as [string, string | null];
+      let user = this.users.find((u) => u.phone_e164 === phone);
+      if (!user) {
+        user = {
+          id: crypto.randomUUID(),
+          phone_e164: phone,
+          full_name: fullName,
+          created_at: new Date(),
+        };
+        this.users.push(user);
+      } else if (fullName) {
+        user.full_name = fullName;
+      }
+      return { rows: [user as unknown as R], rowCount: 1, command: 'INSERT', oid: 0, fields: [] };
+    }
+
+    if (sql.startsWith('SELECT id, phone_e164, full_name, created_at FROM users')) {
+      const [id] = values as [string];
+      const user = this.users.find((u) => u.id === id);
+      return {
+        rows: (user ? [user] : []) as unknown as R[],
+        rowCount: user ? 1 : 0,
+        command: 'SELECT',
+        oid: 0,
+        fields: [],
+      };
+    }
+
+    if (sql.startsWith('SELECT id, phone_e164 FROM users WHERE id = $1')) {
+      const [id] = values as [string];
+      const user = this.users.find((u) => u.id === id);
+      return {
+        rows: (user ? [{ id: user.id, phone_e164: user.phone_e164 }] : []) as unknown as R[],
+        rowCount: user ? 1 : 0,
+        command: 'SELECT',
+        oid: 0,
+        fields: [],
+      };
+    }
+
+    if (sql.startsWith('SELECT photo_path FROM listings WHERE owner_id = $1')) {
+      const [ownerId] = values as [string];
+      const rows = this.listings
+        .filter((l) => l.owner_id === ownerId)
+        .map((l) => ({ photo_path: l.photo_path }));
+      return { rows: rows as unknown as R[], rowCount: rows.length, command: 'SELECT', oid: 0, fields: [] };
+    }
+
+    if (sql.startsWith('DELETE FROM call_logs')) {
+      const [userId] = values as [string];
+      const ownedListingIds = new Set(
+        this.listings.filter((l) => l.owner_id === userId).map((l) => l.id),
+      );
+      this.callLogs = this.callLogs.filter(
+        (c) => c.caller_id !== userId && !ownedListingIds.has(c.listing_id),
+      );
+      return { rows: [], rowCount: 1, command: 'DELETE', oid: 0, fields: [] };
+    }
+
+    if (sql.startsWith('DELETE FROM listings WHERE owner_id = $1')) {
+      const [ownerId] = values as [string];
+      this.listings = this.listings.filter((l) => l.owner_id !== ownerId);
+      return { rows: [], rowCount: 1, command: 'DELETE', oid: 0, fields: [] };
+    }
+
+    if (sql.startsWith('DELETE FROM users WHERE id = $1')) {
+      const [userId] = values as [string];
+      this.users = this.users.filter((u) => u.id !== userId);
+      return { rows: [], rowCount: 1, command: 'DELETE', oid: 0, fields: [] };
+    }
+
+    if (sql.includes('bit_count(phash # $2::bit(64)) <= 8')) {
+      const [ownerId, targetHash] = values as [string, string];
+      const match = this.listings.find(
+        (l) =>
+          l.owner_id !== ownerId &&
+          l.phash !== null &&
+          hammingDistance(l.phash, targetHash) <= 8,
+      );
+      return {
+        rows: (match ? [{ id: match.id }] : []) as unknown as R[],
+        rowCount: match ? 1 : 0,
+        command: 'SELECT',
+        oid: 0,
+        fields: [],
+      };
+    }
+
+    if (sql.startsWith('INSERT INTO listings')) {
+      const [
+        ownerId,
+        category,
+        title,
+        municipality,
+        toleLandmark,
+        description,
+        rentPaisa,
+        latitude,
+        longitude,
+        captureSource,
+        photoPath,
+        phash,
+        phashPopcount,
+      ] = values as [
+        string,
+        'room_flat' | 'hostel',
+        string,
+        'Kathmandu' | 'Lalitpur' | 'Pokhara' | 'Bhaktapur',
+        string,
+        string,
+        number,
+        number,
+        number,
+        'camera',
+        string | null,
+        string | null,
+        number | null,
+      ];
+      const row: MemListing = {
+        id: crypto.randomUUID(),
+        owner_id: ownerId,
+        category,
+        title,
+        municipality,
+        tole_landmark: toleLandmark,
+        description,
+        rent_paisa: String(rentPaisa),
+        latitude,
+        longitude,
+        capture_source: captureSource,
+        photo_path: photoPath,
+        phash,
+        phash_popcount: phashPopcount,
+        created_at: new Date(),
+      };
+      this.listings.push(row);
+      return { rows: [row as unknown as R], rowCount: 1, command: 'INSERT', oid: 0, fields: [] };
+    }
+
+    if (sql.startsWith('SELECT PERCENTILE_CONT(0.5)')) {
+      const [municipality, category] = values as [string, string];
+      return {
+        rows: [{ median_rent_paisa: this.medianFor(municipality, category) } as unknown as R],
+        rowCount: 1,
+        command: 'SELECT',
+        oid: 0,
+        fields: [],
+      };
+    }
+
+    if (sql.startsWith('SELECT l.id, u.phone_e164 FROM listings l JOIN users u ON u.id = l.owner_id WHERE l.id = $1')) {
+      const [id] = values as [string];
+      const row = this.listings.find((l) => l.id === id);
+      if (!row) return { rows: [], rowCount: 0, command: 'SELECT', oid: 0, fields: [] };
+      const owner = this.users.find((u) => u.id === row.owner_id)!;
+      return {
+        rows: [{ id: row.id, phone_e164: owner.phone_e164 } as unknown as R],
+        rowCount: 1,
+        command: 'SELECT',
+        oid: 0,
+        fields: [],
+      };
+    }
+
+    if (sql.includes('FROM listings l JOIN users u ON u.id = l.owner_id') && sql.includes('WHERE l.id = $1')) {
+      const id = values[0] as string;
+      const row = this.listings.find((l) => l.id === id);
+      if (!row) return { rows: [], rowCount: 0, command: 'SELECT', oid: 0, fields: [] };
+      const owner = this.users.find((u) => u.id === row.owner_id)!;
+      const distanceMeters =
+        values.length >= 3
+          ? haversineDistanceMeters(
+              row.latitude,
+              row.longitude,
+              values[2] as number,
+              values[1] as number,
+            )
+          : null;
+      return {
+        rows: [
+          {
+            ...row,
+            owner_phone_e164: owner.phone_e164,
+            median_rent_paisa: this.medianFor(row.municipality, row.category),
+            distance_meters: distanceMeters,
+          } as unknown as R,
+        ],
+        rowCount: 1,
+        command: 'SELECT',
+        oid: 0,
+        fields: [],
+      };
+    }
+
+    if (sql.includes('FROM listings l JOIN users u ON u.id = l.owner_id') && sql.includes('WHERE l.owner_id = $1')) {
+      const [ownerId] = values as [string];
+      const rows = this.listings
+        .filter((l) => l.owner_id === ownerId)
+        .map((l) => {
+          const owner = this.users.find((u) => u.id === l.owner_id)!;
+          return {
+            ...l,
+            owner_phone_e164: owner.phone_e164,
+            median_rent_paisa: this.medianFor(l.municipality, l.category),
+            distance_meters: null,
+          };
+        });
+      return { rows: rows as unknown as R[], rowCount: rows.length, command: 'SELECT', oid: 0, fields: [] };
+    }
+
+    if (sql.includes('FROM listings l JOIN users u ON u.id = l.owner_id')) {
+      // Parse dynamic query parameters in order
+      let idx = 0;
+      let campusLng: number | null = null;
+      let campusLat: number | null = null;
+      let maxMeters: number | null = null;
+
+      if (sql.includes('ST_Distance(')) {
+        campusLng = values[idx++] as number;
+        campusLat = values[idx++] as number;
+      }
+      if (sql.includes('ST_DWithin(')) {
+        maxMeters = values[idx++] as number;
+      }
+      const category = sql.includes('l.category = $') ? (values[idx++] as string) : undefined;
+      const municipality = sql.includes('l.municipality = $') ? (values[idx++] as string) : undefined;
+      const maxRentPaisa = sql.includes('l.rent_paisa <= $') ? (values[idx++] as number) : undefined;
+      const qPattern = sql.includes('l.title ILIKE $')
+        ? (values[idx++] as string).slice(1, -1).toLowerCase()
+        : undefined;
+
+      const filtered = this.listings
+        .map((l) => {
+          const owner = this.users.find((u) => u.id === l.owner_id)!;
+          const dist =
+            campusLat !== null && campusLng !== null
+              ? haversineDistanceMeters(l.latitude, l.longitude, campusLat, campusLng)
+              : null;
+          return {
+            ...l,
+            owner_phone_e164: owner.phone_e164,
+            median_rent_paisa: this.medianFor(l.municipality, l.category),
+            distance_meters: dist,
+          };
+        })
+        .filter((item) => {
+          if (maxMeters !== null && (item.distance_meters === null || item.distance_meters > maxMeters)) {
+            return false;
+          }
+          if (category && item.category !== category) return false;
+          if (municipality && item.municipality !== municipality) return false;
+          if (maxRentPaisa !== undefined && Number.parseInt(item.rent_paisa, 10) > maxRentPaisa) {
+            return false;
+          }
+          if (
+            qPattern &&
+            !item.title.toLowerCase().includes(qPattern) &&
+            !item.tole_landmark.toLowerCase().includes(qPattern)
+          ) {
+            return false;
+          }
+          return true;
+        });
+
+      return {
+        rows: filtered as unknown as R[],
+        rowCount: filtered.length,
+        command: 'SELECT',
+        oid: 0,
+        fields: [],
+      };
+    }
+
+    if (sql.startsWith('INSERT INTO call_logs')) {
+      const [listingId, callerId] = values as [string, string];
+      this.callLogs.push({
+        id: crypto.randomUUID(),
+        listing_id: listingId,
+        caller_id: callerId,
+        created_at: new Date(),
+      });
+      return { rows: [], rowCount: 1, command: 'INSERT', oid: 0, fields: [] };
+    }
+
+    if (sql.startsWith('SELECT id, owner_id, photo_path FROM listings WHERE id = $1')) {
+      const [id] = values as [string];
+      const row = this.listings.find((l) => l.id === id);
+      return {
+        rows: (row ? [row] : []) as unknown as R[],
+        rowCount: row ? 1 : 0,
+        command: 'SELECT',
+        oid: 0,
+        fields: [],
+      };
+    }
+
+    if (sql.startsWith('DELETE FROM listings WHERE id = $1 AND owner_id = $2')) {
+      const [id, ownerId] = values as [string, string];
+      this.listings = this.listings.filter((l) => !(l.id === id && l.owner_id === ownerId));
+      return { rows: [], rowCount: 1, command: 'DELETE', oid: 0, fields: [] };
+    }
+
+    throw new Error(`Unhandled SQL in test DB: ${sql}`);
+  }
+}
+
+async function createPatternImageBase64(mode: 'gradient' | 'checker'): Promise<string> {
+  const width = 64;
+  const height = 64;
+  const raw = Buffer.alloc(width * height * 3);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const idx = (y * width + x) * 3;
+      const val =
+        mode === 'gradient'
+          ? Math.floor(((x + y) / (width + height)) * 255)
+          : ((Math.floor(x / 8) + Math.floor(y / 8)) % 2) * 220 + 20;
+      raw[idx] = val;
+      raw[idx + 1] = val;
+      raw[idx + 2] = val;
+    }
+  }
+  const jpeg = await sharp(raw, { raw: { width, height, channels: 3 } })
+    .jpeg({ quality: 85 })
+    .toBuffer();
+  return jpeg.toString('base64');
+}
+
+test('GharKhoj API full MVP + anti-fraud + college commute flow', async () => {
+  const uploadDir = await mkdtemp(path.join(os.tmpdir(), 'gharkhoj-uploads-'));
+  const db = new InMemoryDb();
+  const env: AppEnv = {
+    NODE_ENV: 'test',
+    HOST: '127.0.0.1',
+    PORT: 3001,
+    DATABASE_URL: 'postgres://test',
+    DATABASE_SSL: 'false',
+    JWT_SECRET: 'gharkhoj-test-secret-at-least-16-chars',
+    CORS_ORIGINS: '*',
+    WHATSAPP_ACCESS_TOKEN: '',
+    WHATSAPP_PHONE_NUMBER_ID: '',
+    WHATSAPP_OTP_TEMPLATE: 'authentication',
+    DEMO_REVIEWER_PHONE: '+9779800000000',
+    DEMO_REVIEWER_OTP: '999888',
+    UPLOAD_DIR: uploadDir,
+    S3_BUCKET: '',
+    S3_ENDPOINT: '',
+    S3_REGION: 'auto',
+    S3_ACCESS_KEY_ID: '',
+    S3_SECRET_ACCESS_KEY: '',
+    S3_PUBLIC_BASE_URL: '',
+  };
+
+  const { app } = await buildApp(env, {
+    db,
+    otpRateLimiter: new SlidingWindowRateLimiter(3, 60_000),
+  });
+
+  try {
+    // 1. Health + PostGIS version
+    const healthRes = await app.inject({ method: 'GET', url: '/health' });
+    assert.equal(healthRes.statusCode, 200);
+    assert.equal(healthRes.json().service, 'gharkhoj-api');
+    assert.equal(healthRes.json().status, 'ok');
+    assert.ok(healthRes.json().postgisVersion);
+
+    // 2. Reject invalid Nepali phone
+    const badPhoneRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/request-otp',
+      payload: { phoneE164: '+8801712345678' },
+    });
+    assert.equal(badPhoneRes.statusCode, 400);
+
+    // 3. Request OTP & verify owner 1
+    const otp1Res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/request-otp',
+      payload: { phoneE164: '+9779812345678' },
+    });
+    assert.equal(otp1Res.statusCode, 200);
+    const otp1 = otp1Res.json().devOtp as string;
+
+    const verify1 = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/verify-otp',
+      payload: { phoneE164: '+9779812345678', code: otp1, fullName: 'Owner One' },
+    });
+    assert.equal(verify1.statusCode, 200);
+    const owner1Token = verify1.json().token as string;
+    assert.equal(verify1.json().user.maskedPhone, '98********');
+
+    // Rate limit check (limit=3 in test -> 2nd, 3rd succeed; 4th returns 429)
+    await app.inject({ method: 'POST', url: '/api/v1/auth/request-otp', payload: { phoneE164: '+9779812345678' } });
+    await app.inject({ method: 'POST', url: '/api/v1/auth/request-otp', payload: { phoneE164: '+9779812345678' } });
+    const rateLimited = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/request-otp',
+      payload: { phoneE164: '+9779812345678' },
+    });
+    assert.equal(rateLimited.statusCode, 429);
+
+    // 4. Create listing near Pulchowk Campus with real JPEG photo (pHash computed)
+    const gradientPhotoBase64 = await createPatternImageBase64('gradient');
+    const checkerPhotoBase64 = await createPatternImageBase64('checker');
+
+    const createRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/listings',
+      headers: { authorization: `Bearer ${owner1Token}` },
+      payload: {
+        category: 'room_flat',
+        title: 'Sunny Single Room near Pulchowk Gate',
+        municipality: 'Lalitpur',
+        toleLandmark: 'Pulchowk Ward 3',
+        description: '24/7 water and solar backup',
+        rentPaisa: 850000,
+        latitude: 27.6825,
+        longitude: 85.3195,
+        captureSource: 'camera',
+        photoBase64: gradientPhotoBase64,
+      },
+    });
+    assert.equal(createRes.statusCode, 201);
+    const created = createRes.json();
+    assert.equal(created.maskedPhone, '98********');
+    assert.equal(created.priceSignal, 'fair_price');
+
+    const storedFilename = path.basename(created.photoUrl);
+    await access(path.join(uploadDir, storedFilename));
+
+    // 5. Verify second user + duplicate pHash rejection (409 Conflict)
+    const otp2Res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/request-otp',
+      payload: { phoneE164: '+9779711112222' },
+    });
+    const verify2 = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/verify-otp',
+      payload: { phoneE164: '+9779711112222', code: otp2Res.json().devOtp },
+    });
+    const user2Token = verify2.json().token as string;
+
+    const duplicatePhotoRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/listings',
+      headers: { authorization: `Bearer ${user2Token}` },
+      payload: {
+        category: 'room_flat',
+        title: 'Broker Reposted Room',
+        municipality: 'Lalitpur',
+        toleLandmark: 'Jhamsikhel',
+        rentPaisa: 900000,
+        latitude: 27.684,
+        longitude: 85.31,
+        captureSource: 'camera',
+        photoBase64: gradientPhotoBase64,
+      },
+    });
+    assert.equal(duplicatePhotoRes.statusCode, 409);
+    assert.match(duplicatePhotoRes.json().error, /Duplicate room photo/);
+
+    // 6. Distant listing in Dhulikhel with distinct photo + lower price check
+    const kuListingRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/listings',
+      headers: { authorization: `Bearer ${user2Token}` },
+      payload: {
+        category: 'room_flat',
+        title: 'Cheap Room in Dhulikhel',
+        municipality: 'Lalitpur',
+        toleLandmark: 'Dhulikhel Bazar',
+        rentPaisa: 300000,
+        latitude: 27.6195,
+        longitude: 85.5386,
+        captureSource: 'camera',
+        photoBase64: checkerPhotoBase64,
+      },
+    });
+    assert.equal(kuListingRes.statusCode, 201);
+    assert.equal(kuListingRes.json().priceSignal, 'unusually_low');
+
+    // 7. Campus walk-time filter (campus=pulchowk & maxWalkMinutes=10) excludes Dhulikhel listing
+    const nearPulchowk = await app.inject({
+      method: 'GET',
+      url: '/api/v1/listings?campus=pulchowk&maxWalkMinutes=10&q=Pulchowk',
+    });
+    assert.equal(nearPulchowk.statusCode, 200, nearPulchowk.body);
+    const items = nearPulchowk.json().items;
+    assert.equal(items.length, 1);
+    assert.equal(items[0].id, created.id);
+    assert.ok(items[0].estimatedWalkMinutes > 0 && items[0].estimatedWalkMinutes <= 10);
+    assert.equal(nearPulchowk.body.includes('9812345678'), false);
+
+    // 8. Call owner & delete protection
+    const callRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/listings/${created.id}/call`,
+      headers: { authorization: `Bearer ${user2Token}` },
+    });
+    assert.equal(callRes.statusCode, 200);
+    assert.deepEqual(callRes.json(), {
+      dialUri: 'tel:+9779812345678',
+      maskedPhone: '98********',
+    });
+
+    const forbiddenDelete = await app.inject({
+      method: 'DELETE',
+      url: `/api/v1/listings/${created.id}`,
+      headers: { authorization: `Bearer ${user2Token}` },
+    });
+    assert.equal(forbiddenDelete.statusCode, 403);
+
+    const ownerDelete = await app.inject({
+      method: 'DELETE',
+      url: `/api/v1/listings/${created.id}`,
+      headers: { authorization: `Bearer ${owner1Token}` },
+    });
+    assert.equal(ownerDelete.statusCode, 200);
+    await assert.rejects(() => access(path.join(uploadDir, storedFilename)));
+
+    // 9. DELETE /api/v1/auth/me cascading deletion (user, listings, photos, call logs)
+    const kuStoredFilename = path.basename(kuListingRes.json().photoUrl);
+    await access(path.join(uploadDir, kuStoredFilename));
+
+    const deleteAccountRes = await app.inject({
+      method: 'DELETE',
+      url: '/api/v1/auth/me',
+      headers: { authorization: `Bearer ${user2Token}` },
+    });
+    assert.equal(deleteAccountRes.statusCode, 200);
+    assert.equal(deleteAccountRes.json().deleted, true);
+
+    await assert.rejects(() => access(path.join(uploadDir, kuStoredFilename)));
+    assert.equal(db.listings.some((l) => l.id === kuListingRes.json().id), false);
+    assert.equal(db.callLogs.length, 0);
+
+    const meAfterDelete = await app.inject({
+      method: 'GET',
+      url: '/api/v1/auth/me',
+      headers: { authorization: `Bearer ${user2Token}` },
+    });
+    assert.equal(meAfterDelete.statusCode, 404);
+
+    // 10. Cloud DATABASE_URL sslmode=require configuration check
+    const sslPoolCfg = buildPgPoolConfig('postgres://user:pass@db.example.com/gharkhoj?sslmode=require');
+    assert.deepEqual(sslPoolCfg.ssl, { rejectUnauthorized: false });
+    assert.equal(sslPoolCfg.connectionString, 'postgres://user:pass@db.example.com/gharkhoj');
+
+    // 11. Google Play reviewer demo login & CORS origin parsing
+    const otpCountBeforeDemo = db.otps.length;
+    const demoReq = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/request-otp',
+      payload: { phoneE164: '+9779800000000' },
+    });
+    assert.equal(demoReq.statusCode, 200);
+    assert.equal(demoReq.json().ok, true);
+    assert.equal(demoReq.json().devOtp, undefined);
+    assert.equal(db.otps.length, otpCountBeforeDemo);
+
+    const demoBadVerify = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/verify-otp',
+      payload: { phoneE164: '+9779800000000', code: '111111' },
+    });
+    assert.equal(demoBadVerify.statusCode, 401);
+
+    const demoVerify = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/verify-otp',
+      payload: { phoneE164: '+9779800000000', code: '999888' },
+    });
+    assert.equal(demoVerify.statusCode, 200);
+    const demoToken = demoVerify.json().token as string;
+    assert.ok(demoToken.length > 20);
+    assert.equal(demoVerify.json().user.maskedPhone, '98********');
+
+    const demoMe = await app.inject({
+      method: 'GET',
+      url: '/api/v1/auth/me',
+      headers: { authorization: `Bearer ${demoToken}` },
+    });
+    assert.equal(demoMe.statusCode, 200);
+
+    assert.equal(parseCorsOrigin('*'), true);
+    assert.deepEqual(
+      parseCorsOrigin('https://gharkhoj.vercel.app, http://localhost:8081'),
+      ['https://gharkhoj.vercel.app', 'http://localhost:8081'],
+    );
+
+    // Unused helper reference check
+    assert.ok(maxStraightLineMetersForWalk(10) > 500);
+  } finally {
+    await app.close();
+    await rm(uploadDir, { recursive: true, force: true });
+  }
+});

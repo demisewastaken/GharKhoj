@@ -1,0 +1,17 @@
+{
+  "name": "gharkhoj",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:api": "npm --workspace=@gharkhoj/api run dev",
+    "dev:client": "npm --workspace=client run web",
+    "build": "npm --workspace=@gharkhoj/api run build",
+    "typecheck": "npm --workspace=@gharkhoj/api run typecheck && npm --workspace=client run typecheck",
+    "test:api": "npm --workspace=@gharkhoj/api test",
+    "infra:up": "docker compose -f infra/docker-compose.yml up -d --build",
+    "infra:down": "docker compose -f infra/docker-compose.yml down"
+  }
+}
