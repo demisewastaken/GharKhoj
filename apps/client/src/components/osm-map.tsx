@@ -37,6 +37,8 @@ export function OsmMap({
             center: [centerLng, centerLat],
             zoom,
           }}
+          minZoom={6}
+          maxZoom={17.5}
         />
         {listings.map((item) => (
           <Marker

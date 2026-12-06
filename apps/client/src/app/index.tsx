@@ -35,10 +35,22 @@ export default function HomeScreen() {
   const [campus, setCampus] = useState<CampusId | undefined>(undefined);
   const [maxWalkMinutes, setMaxWalkMinutes] = useState<WalkMinutesOption | undefined>(undefined);
   const [listings, setListings] = useState<RoomListing[]>(SAMPLE_LISTINGS);
-  const [usingFallback, setUsingFallback] = useState(true);
+  const [isConnectingHealth, setIsConnectingHealth] = useState(true);
+  const [isConnectingListings, setIsConnectingListings] = useState(true);
+  const [usingFallback, setUsingFallback] = useState(false);
 
   useEffect(() => {
-    void fetchApiHealth().then(setHealth);
+    const controller = new AbortController();
+    setIsConnectingHealth(true);
+    void fetchApiHealth(controller.signal).then((result) => {
+      if (!controller.signal.aborted) {
+        setHealth(result);
+        setIsConnectingHealth(false);
+      }
+    });
+    return () => {
+      controller.abort();
+    };
   }, []);
 
   const activeFilters = useMemo<ListingFilters>(() => {
@@ -55,22 +67,27 @@ export default function HomeScreen() {
   }, [category, municipality, maxBudgetNpr, searchQuery, campus, maxWalkMinutes]);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     async function load() {
+      setIsConnectingListings(true);
       try {
-        const remote = await fetchListings(activeFilters);
-        if (!active) return;
+        const remote = await fetchListings(activeFilters, controller.signal);
+        if (controller.signal.aborted) return;
         setListings(remote);
         setUsingFallback(false);
       } catch {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setListings(filterSampleListings(activeFilters));
         setUsingFallback(true);
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsConnectingListings(false);
+        }
       }
     }
     void load();
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [activeFilters]);
 
@@ -99,12 +116,16 @@ export default function HomeScreen() {
                   }`}
                 />
                 <Text className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                  API: {health ? `${health.status} (DB: ${health.database})` : 'standby / offline'}
+                  {isConnectingHealth || isConnectingListings
+                    ? 'Connecting to live server...'
+                    : health
+                      ? `API: ${health.status} (DB: ${health.database})`
+                      : 'API: offline'}
                 </Text>
               </View>
-              {usingFallback && (
+              {!isConnectingListings && usingFallback && (
                 <Text className="text-xs text-slate-500 dark:text-slate-400">
-                  Showing sample Nepal listings
+                  Showing 12 offline Nepal listings
                 </Text>
               )}
             </View>
@@ -166,14 +187,14 @@ export default function HomeScreen() {
                 <Pressable
                   onPress={() => setMunicipality(undefined)}
                   className={`rounded-xl px-3 py-1.5 ${
-                    !municipality
-                      ? 'bg-slate-900 dark:bg-white'
+                    municipality === undefined
+                      ? 'bg-emerald-600'
                       : 'bg-slate-100 dark:bg-slate-800'
                   }`}>
                   <Text
                     className={`text-xs font-semibold ${
-                      !municipality
-                        ? 'text-white dark:text-slate-900'
+                      municipality === undefined
+                        ? 'text-white'
                         : 'text-slate-700 dark:text-slate-300'
                     }`}>
                     All Cities
@@ -210,12 +231,14 @@ export default function HomeScreen() {
                 <Pressable
                   onPress={() => setCampus(undefined)}
                   className={`rounded-xl px-3 py-1.5 ${
-                    !campus ? 'bg-slate-900 dark:bg-white' : 'bg-slate-100 dark:bg-slate-800'
+                    campus === undefined
+                      ? 'bg-emerald-600'
+                      : 'bg-slate-100 dark:bg-slate-800'
                   }`}>
                   <Text
                     className={`text-xs font-semibold ${
-                      !campus
-                        ? 'text-white dark:text-slate-900'
+                      campus === undefined
+                        ? 'text-white'
                         : 'text-slate-700 dark:text-slate-300'
                     }`}>
                     Any College

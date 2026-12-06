@@ -42,6 +42,8 @@ export function OsmMap({
       style: VECTOR_MAP_STYLE_URL,
       center: [centerLng, centerLat],
       zoom,
+      minZoom: 6,
+      maxZoom: 17.5,
       pixelRatio: highDpiRatio,
     });
 

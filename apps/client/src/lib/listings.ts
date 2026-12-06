@@ -73,6 +73,7 @@ export const API_BASE_URL =
   process.env.EXPO_PUBLIC_API_URL?.trim() || 'http://localhost:3001';
 
 export const SAMPLE_LISTINGS: RoomListing[] = [
+  // Lalitpur (Pulchowk, Kupondole, Jhamsikhel)
   {
     id: '11111111-1111-4111-8111-111111111111',
     ownerId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
@@ -87,25 +88,211 @@ export const SAMPLE_LISTINGS: RoomListing[] = [
     captureSource: 'camera',
     photoUrl: null,
     maskedPhone: '98********',
+    priceSignal: 'great_deal',
+    estimatedWalkMinutes: null,
+    createdAt: '2026-12-06T00:00:00.000Z',
+  },
+  {
+    id: '11111111-1111-4111-8111-111111111112',
+    ownerId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    category: 'room_flat',
+    title: '1BHK Bright Student Flat in Kupondole',
+    municipality: 'Lalitpur',
+    toleLandmark: 'Kupondole Height, Ward 1',
+    description: 'Separate kitchen, balcony, fiber internet ready.',
+    rentPaisa: 1_650_000,
+    latitude: 27.6868,
+    longitude: 85.3168,
+    captureSource: 'camera',
+    photoUrl: null,
+    maskedPhone: '98********',
+    priceSignal: 'fair_price',
+    estimatedWalkMinutes: null,
+    createdAt: '2026-12-06T00:00:00.000Z',
+  },
+  {
+    id: '11111111-1111-4111-8111-111111111113',
+    ownerId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    category: 'hostel',
+    title: 'Patan Engineering Scholar Hostel',
+    municipality: 'Lalitpur',
+    toleLandmark: 'Jhamsikhel Chowk, Ward 3',
+    description: 'Two meals + khaja, quiet study hall, laundry service.',
+    rentPaisa: 1_200_000,
+    latitude: 27.6805,
+    longitude: 85.3082,
+    captureSource: 'camera',
+    photoUrl: null,
+    maskedPhone: '98********',
+    priceSignal: 'fair_price',
+    estimatedWalkMinutes: null,
+    createdAt: '2026-12-06T00:00:00.000Z',
+  },
+
+  // Kathmandu (Kamalpokhari, Baneshwor, Kirtipur)
+  {
+    id: '22222222-2222-4222-8222-222222222221',
+    ownerId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    category: 'hostel',
+    title: 'Kamalpokhari Scholar Boys & Study Hostel',
+    municipality: 'Kathmandu',
+    toleLandmark: 'Near Islington College, Kamalpokhari',
+    description: 'Meals included, fiber Wi-Fi, study desk & locker.',
+    rentPaisa: 1_250_000,
+    latitude: 27.7071,
+    longitude: 85.3249,
+    captureSource: 'camera',
+    photoUrl: null,
+    maskedPhone: '98********',
     priceSignal: 'fair_price',
     estimatedWalkMinutes: null,
     createdAt: '2026-12-06T00:00:00.000Z',
   },
   {
     id: '22222222-2222-4222-8222-222222222222',
-    ownerId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
-    category: 'hostel',
-    title: 'Himalayan Boys & Study Hostel',
+    ownerId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    category: 'room_flat',
+    title: '2-Room Quiet Floor in New Baneshwor',
     municipality: 'Kathmandu',
-    toleLandmark: 'Putalisadak Chowk, Ward 28',
-    description: 'Meals included, fiber Wi-Fi, study desk & locker.',
-    rentPaisa: 1_250_000,
-    latitude: 27.7033,
-    longitude: 85.3227,
+    toleLandmark: 'Mid-Baneshwor Milan Chowk, Ward 31',
+    description: 'Ideal for two roommates, rooftop terrace access, 24h water.',
+    rentPaisa: 1_450_000,
+    latitude: 27.6948,
+    longitude: 85.3372,
+    captureSource: 'camera',
+    photoUrl: null,
+    maskedPhone: '98********',
+    priceSignal: 'fair_price',
+    estimatedWalkMinutes: null,
+    createdAt: '2026-12-06T00:00:00.000Z',
+  },
+  {
+    id: '22222222-2222-4222-8222-222222222223',
+    ownerId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    category: 'room_flat',
+    title: 'TU Gate Affordable Single Room',
+    municipality: 'Kathmandu',
+    toleLandmark: 'Naya Bazar, Kirtipur',
+    description: '5 min walk to Tribhuvan University Central Library.',
+    rentPaisa: 650_000,
+    latitude: 27.6791,
+    longitude: 85.2862,
     captureSource: 'camera',
     photoUrl: null,
     maskedPhone: '98********',
     priceSignal: 'great_deal',
+    estimatedWalkMinutes: null,
+    createdAt: '2026-12-06T00:00:00.000Z',
+  },
+  {
+    id: '22222222-2222-4222-8222-222222222224',
+    ownerId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    category: 'hostel',
+    title: 'Kirtipur Academic Girls Hostel',
+    municipality: 'Kathmandu',
+    toleLandmark: 'Panga Dobato, Kirtipur',
+    description: 'CCTV security, hot water, nutritious home-cooked meals.',
+    rentPaisa: 1_100_000,
+    latitude: 27.6752,
+    longitude: 85.2828,
+    captureSource: 'camera',
+    photoUrl: null,
+    maskedPhone: '98********',
+    priceSignal: 'great_deal',
+    estimatedWalkMinutes: null,
+    createdAt: '2026-12-06T00:00:00.000Z',
+  },
+
+  // Pokhara (Lakeside, Lamachaur)
+  {
+    id: '33333333-3333-4333-8333-333333333331',
+    ownerId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    category: 'room_flat',
+    title: 'Mountain View Studio Room in Lakeside',
+    municipality: 'Pokhara',
+    toleLandmark: 'Lakeside Street 14, Baidam',
+    description: 'Furnished studio with fast Wi-Fi and peaceful garden.',
+    rentPaisa: 1_350_000,
+    latitude: 28.2096,
+    longitude: 83.9595,
+    captureSource: 'camera',
+    photoUrl: null,
+    maskedPhone: '98********',
+    priceSignal: 'fair_price',
+    estimatedWalkMinutes: null,
+    createdAt: '2026-12-06T00:00:00.000Z',
+  },
+  {
+    id: '33333333-3333-4333-8333-333333333332',
+    ownerId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    category: 'room_flat',
+    title: 'WRC Engineering Student Room in Lamachaur',
+    municipality: 'Pokhara',
+    toleLandmark: 'Near Western Regional Campus, Lamachaur',
+    description: 'Clean tiled room, shared kitchen, calm study atmosphere.',
+    rentPaisa: 700_000,
+    latitude: 28.2546,
+    longitude: 83.9765,
+    captureSource: 'camera',
+    photoUrl: null,
+    maskedPhone: '98********',
+    priceSignal: 'great_deal',
+    estimatedWalkMinutes: null,
+    createdAt: '2026-12-06T00:00:00.000Z',
+  },
+  {
+    id: '33333333-3333-4333-8333-333333333333',
+    ownerId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    category: 'hostel',
+    title: 'Fewa Scholars Hostel Pokhara',
+    municipality: 'Pokhara',
+    toleLandmark: 'Lamachaur Chowk, Ward 16',
+    description: 'Twin-sharing rooms, solar hot shower, 3 meals daily.',
+    rentPaisa: 1_050_000,
+    latitude: 28.2571,
+    longitude: 83.9742,
+    captureSource: 'camera',
+    photoUrl: null,
+    maskedPhone: '98********',
+    priceSignal: 'fair_price',
+    estimatedWalkMinutes: null,
+    createdAt: '2026-12-06T00:00:00.000Z',
+  },
+
+  // Bhaktapur (Suryabinayak)
+  {
+    id: '44444444-4444-4444-8444-444444444441',
+    ownerId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    category: 'room_flat',
+    title: '2BHK Family & Student Flat near Suryabinayak',
+    municipality: 'Bhaktapur',
+    toleLandmark: 'Suryabinayak Chowk, Ward 6',
+    description: 'Spacious rooms, Araniko Highway bus stop 2 min away.',
+    rentPaisa: 1_400_000,
+    latitude: 27.6656,
+    longitude: 85.4245,
+    captureSource: 'camera',
+    photoUrl: null,
+    maskedPhone: '98********',
+    priceSignal: 'fair_price',
+    estimatedWalkMinutes: null,
+    createdAt: '2026-12-06T00:00:00.000Z',
+  },
+  {
+    id: '44444444-4444-4444-8444-444444444442',
+    ownerId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    category: 'hostel',
+    title: 'Bhaktapur Heritage Hostel',
+    municipality: 'Bhaktapur',
+    toleLandmark: 'Suryabinayak Mandir Road, Ward 8',
+    description: 'Quiet neighborhood, healthy meals, study desks included.',
+    rentPaisa: 950_000,
+    latitude: 27.6619,
+    longitude: 85.4281,
+    captureSource: 'camera',
+    photoUrl: null,
+    maskedPhone: '98********',
+    priceSignal: 'fair_price',
     estimatedWalkMinutes: null,
     createdAt: '2026-12-06T00:00:00.000Z',
   },
@@ -177,9 +364,76 @@ export function formatCategoryLabel(category: ListingCategory): string {
   return category === 'room_flat' ? 'Room / Flat' : 'Hostel';
 }
 
-export async function fetchApiHealth(): Promise<ApiHealthStatus | null> {
+const DEFAULT_MAX_ATTEMPTS = 4;
+const DEFAULT_TIMEOUT_MS = 15_000;
+const RETRY_DELAY_MS = 1_500;
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new Error('Aborted'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new Error('Aborted'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/**
+ * Retries transient network/5xx errors up to 4 attempts with a 15s timeout per attempt
+ * so Render free-tier cold starts can finish booting cleanly.
+ */
+export async function fetchWithRetry(
+  url: string,
+  options: { signal?: AbortSignal; maxAttempts?: number; timeoutMs?: number } = {},
+): Promise<Response> {
+  const maxAttempts = options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    if (options.signal?.aborted) {
+      throw new Error('Request aborted');
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const forwardAbort = () => controller.abort();
+    options.signal?.addEventListener('abort', forwardAbort, { once: true });
+
+    try {
+      const response = await fetch(url, { signal: controller.signal });
+      if (response.status >= 500 && attempt < maxAttempts) {
+        lastError = new Error(`Server waking up (${response.status})`);
+      } else {
+        return response;
+      }
+    } catch (err) {
+      lastError = err;
+    } finally {
+      clearTimeout(timer);
+      options.signal?.removeEventListener('abort', forwardAbort);
+    }
+
+    if (attempt < maxAttempts) {
+      await sleep(RETRY_DELAY_MS, options.signal);
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error('Failed to reach server');
+}
+
+export async function fetchApiHealth(signal?: AbortSignal): Promise<ApiHealthStatus | null> {
   try {
-    const response = await fetch(`${API_BASE_URL}/health`);
+    const response = await fetchWithRetry(`${API_BASE_URL}/health`, { signal });
     if (!response.ok) {
       return null;
     }
@@ -189,7 +443,10 @@ export async function fetchApiHealth(): Promise<ApiHealthStatus | null> {
   }
 }
 
-export async function fetchListings(filters: ListingFilters = {}): Promise<RoomListing[]> {
+export async function fetchListings(
+  filters: ListingFilters = {},
+  signal?: AbortSignal,
+): Promise<RoomListing[]> {
   const params = new URLSearchParams();
   params.set('limit', String(filters.limit ?? 50));
   if (filters.category) params.set('category', filters.category);
@@ -202,7 +459,7 @@ export async function fetchListings(filters: ListingFilters = {}): Promise<RoomL
   }
 
   const query = params.toString();
-  const response = await fetch(`${API_BASE_URL}/api/v1/listings?${query}`);
+  const response = await fetchWithRetry(`${API_BASE_URL}/api/v1/listings?${query}`, { signal });
   if (!response.ok) {
     throw new Error(`Failed to load listings (${response.status})`);
   }
@@ -215,7 +472,9 @@ export async function fetchListingById(
   campus?: CampusId,
 ): Promise<RoomListing> {
   const query = campus ? `?campus=${encodeURIComponent(campus)}` : '';
-  const response = await fetch(`${API_BASE_URL}/api/v1/listings/${encodeURIComponent(id)}${query}`);
+  const response = await fetchWithRetry(
+    `${API_BASE_URL}/api/v1/listings/${encodeURIComponent(id)}${query}`,
+  );
   if (!response.ok) {
     throw new Error(`Failed to load listing (${response.status})`);
   }
