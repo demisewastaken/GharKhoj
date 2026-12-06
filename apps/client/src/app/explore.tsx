@@ -23,7 +23,7 @@ export default function ExploreMapScreen() {
   const [campus, setCampus] = useState<CampusId | undefined>(undefined);
   const [maxWalkMinutes, setMaxWalkMinutes] = useState<WalkMinutesOption | undefined>(undefined);
   const [listings, setListings] = useState<RoomListing[]>(SAMPLE_LISTINGS);
-  const [isConnecting, setIsConnecting] = useState(true);
+  const [apiStatus, setApiStatus] = useState<'connecting' | 'online' | 'offline'>('connecting');
 
   const filters = useMemo<ListingFilters>(
     () => ({
@@ -37,16 +37,19 @@ export default function ExploreMapScreen() {
 
   useEffect(() => {
     const controller = new AbortController();
-    setIsConnecting(true);
+    setApiStatus((prev) => (prev === 'online' ? 'online' : 'connecting'));
     fetchListings(filters, controller.signal)
       .then((items) => {
-        if (!controller.signal.aborted) setListings(items);
+        if (!controller.signal.aborted) {
+          setListings(items);
+          setApiStatus('online');
+        }
       })
       .catch(() => {
-        if (!controller.signal.aborted) setListings(filterSampleListings(filters));
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setIsConnecting(false);
+        if (!controller.signal.aborted) {
+          setListings(filterSampleListings(filters));
+          setApiStatus('offline');
+        }
       });
     return () => {
       controller.abort();
@@ -59,15 +62,31 @@ export default function ExploreMapScreen() {
       style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
       <View className="flex-1 items-center px-4 pt-20 pb-8">
         <View className="w-full max-w-4xl flex-1 gap-3">
-          <View>
-            <Text className="text-xl font-bold text-slate-900 dark:text-white">
-              GharKhoj OpenStreetMap Explorer
-            </Text>
-            <Text className="text-sm text-slate-600 dark:text-slate-300">
-              {isConnecting
-                ? 'Connecting to live server...'
-                : 'Tap any verified pin to view details, walk time & owner contact.'}
-            </Text>
+          <View className="flex-row flex-wrap items-center justify-between gap-2">
+            <View>
+              <Text className="text-xl font-bold text-slate-900 dark:text-white">
+                GharKhoj OpenStreetMap Explorer
+              </Text>
+              <Text className="text-sm text-slate-600 dark:text-slate-300">
+                {apiStatus === 'connecting'
+                  ? 'Connecting to live server...'
+                  : 'Tap any verified pin to view details, walk time & owner contact.'}
+              </Text>
+            </View>
+            <View className="flex-row items-center gap-1.5 rounded-full bg-white px-3 py-1 dark:bg-slate-900">
+              <View
+                className={`h-2 w-2 rounded-full ${
+                  apiStatus === 'online' ? 'bg-emerald-500' : 'bg-amber-500'
+                }`}
+              />
+              <Text className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                {apiStatus === 'online'
+                  ? 'API: connected'
+                  : apiStatus === 'connecting'
+                    ? 'Connecting...'
+                    : 'API: offline'}
+              </Text>
+            </View>
           </View>
 
           <View className="flex-row flex-wrap items-center gap-2">

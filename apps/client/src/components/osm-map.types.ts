@@ -10,14 +10,9 @@ export interface OsmMapProps {
 }
 
 /**
- * OpenFreeMap vector tile style for crisp, high-DPI street names, chowks, and landmarks.
+ * Standard OpenStreetMap raster tiles (no Web Worker required in Metro bundles).
  */
-export const VECTOR_MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
-
-/**
- * Raster fallback used only if the vector style fails to load.
- */
-export const OSM_RASTER_FALLBACK_STYLE = {
+export const OSM_MAP_STYLE = {
   version: 8 as const,
   sources: {
     osm: {

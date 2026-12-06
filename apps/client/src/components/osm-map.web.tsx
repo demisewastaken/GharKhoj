@@ -7,11 +7,7 @@ import { View } from 'react-native';
 import { formatCategoryLabel, getCampusLabel } from '@/lib/listings';
 import { formatPaisaToNpr } from '@/lib/money';
 
-import {
-  OSM_RASTER_FALLBACK_STYLE,
-  type OsmMapProps,
-  VECTOR_MAP_STYLE_URL,
-} from './osm-map.types';
+import { OSM_MAP_STYLE, type OsmMapProps } from './osm-map.types';
 
 export function OsmMap({
   listings,
@@ -34,28 +30,14 @@ export function OsmMap({
     const highDpiRatio =
       typeof window !== 'undefined' ? Math.max(window.devicePixelRatio || 1, 2) : 2;
 
-    let styleLoaded = false;
-    let fallbackApplied = false;
-
     const map = new maplibregl.Map({
       container,
-      style: VECTOR_MAP_STYLE_URL,
+      style: OSM_MAP_STYLE,
       center: [centerLng, centerLat],
       zoom,
       minZoom: 6,
-      maxZoom: 17.5,
+      maxZoom: 18,
       pixelRatio: highDpiRatio,
-    });
-
-    map.on('style.load', () => {
-      styleLoaded = true;
-    });
-
-    map.on('error', () => {
-      if (!styleLoaded && !fallbackApplied) {
-        fallbackApplied = true;
-        map.setStyle(OSM_RASTER_FALLBACK_STYLE);
-      }
     });
 
     map.addControl(new maplibregl.NavigationControl(), 'top-right');

@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { InstallAppBanner } from '@/components/install-app-banner';
 import { ListingCard } from '@/components/listing-card';
 import {
-  type ApiHealthStatus,
   CAMPUSES,
   type CampusId,
   fetchApiHealth,
@@ -23,11 +22,12 @@ import {
 import { parseNprToPaisa } from '@/lib/money';
 
 type CategoryFilter = 'all' | ListingCategory;
+type ApiConnectionState = 'connecting' | 'online' | 'offline';
 
 export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [health, setHealth] = useState<ApiHealthStatus | null>(null);
+  const [apiStatus, setApiStatus] = useState<ApiConnectionState>('connecting');
   const [category, setCategory] = useState<CategoryFilter>('all');
   const [municipality, setMunicipality] = useState<Municipality | undefined>(undefined);
   const [searchQuery, setSearchQuery] = useState('');
@@ -35,18 +35,17 @@ export default function HomeScreen() {
   const [campus, setCampus] = useState<CampusId | undefined>(undefined);
   const [maxWalkMinutes, setMaxWalkMinutes] = useState<WalkMinutesOption | undefined>(undefined);
   const [listings, setListings] = useState<RoomListing[]>(SAMPLE_LISTINGS);
-  const [isConnectingHealth, setIsConnectingHealth] = useState(true);
   const [isConnectingListings, setIsConnectingListings] = useState(true);
   const [usingFallback, setUsingFallback] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
-    setIsConnectingHealth(true);
-    void fetchApiHealth(controller.signal).then((result) => {
-      if (!controller.signal.aborted) {
-        setHealth(result);
-        setIsConnectingHealth(false);
-      }
+    void fetchApiHealth(controller.signal).then((healthy) => {
+      if (controller.signal.aborted) return;
+      setApiStatus((prev) => {
+        if (healthy || prev === 'online') return 'online';
+        return 'offline';
+      });
     });
     return () => {
       controller.abort();
@@ -75,10 +74,12 @@ export default function HomeScreen() {
         if (controller.signal.aborted) return;
         setListings(remote);
         setUsingFallback(false);
+        setApiStatus('online');
       } catch {
         if (controller.signal.aborted) return;
         setListings(filterSampleListings(activeFilters));
         setUsingFallback(true);
+        setApiStatus((prev) => (prev === 'online' ? 'online' : 'offline'));
       } finally {
         if (!controller.signal.aborted) {
           setIsConnectingListings(false);
@@ -112,14 +113,14 @@ export default function HomeScreen() {
               <View className="flex-row items-center gap-2">
                 <View
                   className={`h-2.5 w-2.5 rounded-full ${
-                    health?.status === 'ok' ? 'bg-emerald-500' : 'bg-amber-500'
+                    apiStatus === 'online' ? 'bg-emerald-500' : 'bg-amber-500'
                   }`}
                 />
                 <Text className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                  {isConnectingHealth || isConnectingListings
-                    ? 'Connecting to live server...'
-                    : health
-                      ? `API: ${health.status} (DB: ${health.database})`
+                  {apiStatus === 'online'
+                    ? 'API: connected'
+                    : isConnectingListings || apiStatus === 'connecting'
+                      ? 'Connecting to live server...'
                       : 'API: offline'}
                 </Text>
               </View>

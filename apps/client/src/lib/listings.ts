@@ -431,15 +431,16 @@ export async function fetchWithRetry(
   throw lastError instanceof Error ? lastError : new Error('Failed to reach server');
 }
 
-export async function fetchApiHealth(signal?: AbortSignal): Promise<ApiHealthStatus | null> {
+export async function fetchApiHealth(signal?: AbortSignal): Promise<boolean> {
   try {
     const response = await fetchWithRetry(`${API_BASE_URL}/health`, { signal });
     if (!response.ok) {
-      return null;
+      return false;
     }
-    return (await response.json()) as ApiHealthStatus;
+    const data = (await response.json()) as Partial<ApiHealthStatus>;
+    return data.status === 'ok' || data.database === 'connected';
   } catch {
-    return null;
+    return false;
   }
 }
 
