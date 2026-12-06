@@ -514,14 +514,29 @@ test('GharKhoj API full MVP + anti-fraud + college commute flow', async () => {
     });
     assert.equal(badPhoneRes.statusCode, 400);
 
-    // 3. Request OTP & verify owner 1
+    // 3. Request OTP & verify owner 1 (plus 60s cooldown check)
     const otp1Res = await app.inject({
       method: 'POST',
-      url: '/api/v1/auth/request-otp',
+      url: '/api/v1/auth/otp/request',
       payload: { phoneE164: '+9779812345678' },
     });
     assert.equal(otp1Res.statusCode, 200);
+    assert.equal(otp1Res.json().retryAfterSeconds, 60);
     const otp1 = otp1Res.json().devOtp as string;
+
+    // Immediate second request for the same phone number must return 429 OTP_COOLDOWN
+    const cooldownRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/otp/request',
+      payload: { phoneE164: '+9779812345678' },
+    });
+    assert.equal(cooldownRes.statusCode, 429);
+    assert.equal(cooldownRes.json().error, 'OTP_COOLDOWN');
+    assert.ok(
+      typeof cooldownRes.json().retryAfterSeconds === 'number' &&
+        cooldownRes.json().retryAfterSeconds > 0 &&
+        cooldownRes.json().retryAfterSeconds <= 60,
+    );
 
     const verify1 = await app.inject({
       method: 'POST',
@@ -531,16 +546,6 @@ test('GharKhoj API full MVP + anti-fraud + college commute flow', async () => {
     assert.equal(verify1.statusCode, 200);
     const owner1Token = verify1.json().token as string;
     assert.equal(verify1.json().user.maskedPhone, '98********');
-
-    // Rate limit check (limit=3 in test -> 2nd, 3rd succeed; 4th returns 429)
-    await app.inject({ method: 'POST', url: '/api/v1/auth/request-otp', payload: { phoneE164: '+9779812345678' } });
-    await app.inject({ method: 'POST', url: '/api/v1/auth/request-otp', payload: { phoneE164: '+9779812345678' } });
-    const rateLimited = await app.inject({
-      method: 'POST',
-      url: '/api/v1/auth/request-otp',
-      payload: { phoneE164: '+9779812345678' },
-    });
-    assert.equal(rateLimited.statusCode, 429);
 
     // 4. Create listing near Pulchowk Campus with real JPEG photo (pHash computed)
     const gradientPhotoBase64 = await createPatternImageBase64('gradient');
@@ -567,6 +572,7 @@ test('GharKhoj API full MVP + anti-fraud + college commute flow', async () => {
           waterFacility: '24/7 Water Supply',
           floorOrMeals: '1st Floor',
           amenities: ['Bike Parking', 'Solar / Inverter Backup'],
+          secondaryAddress: 'Pulchowk Ward 3, House #12',
           houseRules: 'Gate closes at 10 PM.',
         },
       },
@@ -577,6 +583,7 @@ test('GharKhoj API full MVP + anti-fraud + college commute flow', async () => {
     assert.equal(created.priceSignal, 'fair_price');
     assert.equal(created.details.roomCount, '1 Single Room');
     assert.equal(created.details.washroomType, 'Attached Washroom');
+    assert.equal(created.details.secondaryAddress, 'Pulchowk Ward 3, House #12');
     assert.deepEqual(created.details.amenities, ['Bike Parking', 'Solar / Inverter Backup']);
 
     const storedFilename = path.basename(created.photoUrl);

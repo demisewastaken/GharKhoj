@@ -357,6 +357,12 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
 
         const storedPhoto = photoBuffer ? await deps.storage.savePhoto(photoBuffer, 'jpg') : null;
 
+        const resolvedToleLandmark =
+          body.toleLandmark?.trim() ||
+          body.landmark?.trim() ||
+          body.details.secondaryAddress?.trim() ||
+          `${body.municipality} (GPS Verified)`;
+
         const insertResult = await deps.db.query<Omit<ListingRow, 'owner_phone_e164'>>(
           `INSERT INTO listings (
              owner_id,
@@ -383,7 +389,7 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
             body.category,
             body.title,
             body.municipality,
-            body.toleLandmark,
+            resolvedToleLandmark,
             body.description,
             body.rentPaisa,
             body.latitude,

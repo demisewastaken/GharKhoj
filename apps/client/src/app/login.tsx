@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Alert,
   Platform,
@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BrandLogoPlaceholder } from '@/components/brand-logo-placeholder';
 import { InstallAppBanner } from '@/components/install-app-banner';
-import { useAuth } from '@/lib/auth';
+import { OtpRequestError, useAuth } from '@/lib/auth';
 
 const NEPALI_PHONE_REGEX = /^\+9779[78]\d{8}$/;
 
@@ -41,12 +41,26 @@ export default function LoginScreen() {
   const [otpCode, setOtpCode] = useState('');
   const [fullName, setFullName] = useState('');
   const [otpSent, setOtpSent] = useState(false);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
+  useEffect(() => {
+    if (cooldownSeconds <= 0) {
+      return;
+    }
+    const timer = setInterval(() => {
+      setCooldownSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [cooldownSeconds > 0]);
+
   async function handleRequestOtp() {
+    if (busy || cooldownSeconds > 0) {
+      return;
+    }
     setError(null);
     const normalized = normalizeNepaliPhone(phoneInput);
     if (!NEPALI_PHONE_REGEX.test(normalized)) {
@@ -59,8 +73,13 @@ export default function LoginScreen() {
       const result = await requestOtp(normalized);
       setPhoneInput(normalized);
       setOtpSent(true);
+      setCooldownSeconds(result.retryAfterSeconds ?? 60);
       setDevOtpHint(result.devOtp ?? null);
     } catch (err) {
+      if (err instanceof OtpRequestError && err.status === 429 && err.retryAfterSeconds) {
+        setCooldownSeconds(err.retryAfterSeconds);
+        setOtpSent(true);
+      }
       setError(err instanceof Error ? err.message : 'Failed to send WhatsApp OTP');
     } finally {
       setBusy(false);
@@ -80,6 +99,7 @@ export default function LoginScreen() {
       await verifyOtp(normalized, otpCode.trim(), fullName);
       setOtpCode('');
       setDevOtpHint(null);
+      setCooldownSeconds(0);
       router.push('/');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Invalid OTP code');
@@ -123,6 +143,7 @@ export default function LoginScreen() {
 
   const webTopPad = Platform.OS === 'web' ? (isMobile ? 'pt-20' : 'pt-24') : 'pt-6';
   const webBottomPad = Platform.OS === 'web' && isMobile ? 'pb-28' : 'pb-12';
+  const isSendDisabled = busy || cooldownSeconds > 0;
 
   if (user) {
     return (
@@ -252,13 +273,24 @@ export default function LoginScreen() {
 
           {!otpSent ? (
             <Pressable
-              disabled={busy}
+              disabled={isSendDisabled}
               onPress={() => void handleRequestOtp()}
               className={`min-h-[44px] items-center justify-center rounded-xl py-3.5 ${
-                busy ? 'bg-[#881326]' : 'bg-[#A71930]'
+                cooldownSeconds > 0
+                  ? 'border border-[#F3D0D5] bg-[#FCEBED]'
+                  : busy
+                    ? 'bg-[#881326]'
+                    : 'bg-[#A71930]'
               }`}>
-              <Text className="text-sm font-bold text-white">
-                {busy ? 'Sending OTP...' : 'Send WhatsApp OTP'}
+              <Text
+                className={`text-sm font-bold ${
+                  cooldownSeconds > 0 ? 'text-[#A71930]' : 'text-white'
+                }`}>
+                {busy
+                  ? 'Sending OTP...'
+                  : cooldownSeconds > 0
+                    ? `Resend OTP in ${cooldownSeconds}s`
+                    : 'Send WhatsApp OTP'}
               </Text>
             </Pressable>
           ) : (
@@ -313,9 +345,16 @@ export default function LoginScreen() {
               </Pressable>
 
               <Pressable
+                disabled={isSendDisabled}
                 onPress={() => void handleRequestOtp()}
-                className="min-h-[44px] items-center justify-center py-1">
-                <Text className="text-xs font-semibold text-[#A71930]">Resend OTP</Text>
+                className={`min-h-[44px] items-center justify-center rounded-xl border px-4 py-2 ${
+                  cooldownSeconds > 0
+                    ? 'border-[#F3D0D5] bg-[#FCEBED]'
+                    : 'border-[#EADDDD] bg-white'
+                }`}>
+                <Text className="text-xs font-semibold text-[#A71930]">
+                  {cooldownSeconds > 0 ? `Resend OTP in ${cooldownSeconds}s` : 'Resend OTP'}
+                </Text>
               </Pressable>
             </View>
           )}

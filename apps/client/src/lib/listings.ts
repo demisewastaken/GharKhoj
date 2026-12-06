@@ -22,6 +22,7 @@ export interface ListingDetails {
   floorOrMeals?: string;
   amenities: string[];
   houseRules?: string;
+  secondaryAddress?: string;
 }
 
 export const ROOM_FLAT_SPEC_OPTIONS = {
@@ -101,7 +102,8 @@ export interface CreateListingInput {
   category: ListingCategory;
   title: string;
   municipality: Municipality;
-  toleLandmark: string;
+  toleLandmark?: string;
+  landmark?: string;
   description: string;
   rentPaisa: number;
   latitude: number;
@@ -143,6 +145,7 @@ export const SAMPLE_LISTINGS: RoomListing[] = [
       waterFacility: '24/7 Water Supply',
       floorOrMeals: '1st Floor',
       amenities: ['Bike Parking', 'Solar / Inverter Backup', 'High-Speed Wi-Fi'],
+      secondaryAddress: 'Near Pulchowk Campus Gate, Ward 3',
       houseRules: 'Gate closes at 10:00 PM. Electricity billed by sub-meter.',
     },
     createdAt: '2026-12-06T00:00:00.000Z',
@@ -169,6 +172,7 @@ export const SAMPLE_LISTINGS: RoomListing[] = [
       waterFacility: 'Tanker + Boring Water',
       floorOrMeals: '2nd Floor',
       amenities: ['Private Kitchen', 'High-Speed Wi-Fi', 'Bike Parking', 'Solar / Inverter Backup'],
+      secondaryAddress: 'Kupondole Height, Ward 1',
       houseRules: '1 month security deposit. Suitable for 2 students or small family.',
     },
     createdAt: '2026-12-06T00:00:00.000Z',
@@ -195,6 +199,7 @@ export const SAMPLE_LISTINGS: RoomListing[] = [
       waterFacility: '24/7 Water + Hot Geyser',
       floorOrMeals: '3 Meals + Tea Included',
       amenities: ['Study Desk & Locker', 'High-Speed Wi-Fi', 'Laundry Service', 'CCTV & Warden'],
+      secondaryAddress: 'Jhamsikhel Chowk, Ward 3',
       houseRules: 'Main gate entry until 9:30 PM. Quiet study hours 7–10 PM.',
     },
     createdAt: '2026-12-06T00:00:00.000Z',
@@ -223,6 +228,7 @@ export const SAMPLE_LISTINGS: RoomListing[] = [
       waterFacility: '24/7 Water + Hot Geyser',
       floorOrMeals: '3 Meals + Tea Included',
       amenities: ['Study Desk & Locker', 'High-Speed Wi-Fi', 'Inverter Backup', 'Bike Parking'],
+      secondaryAddress: 'Near Islington College, Kamalpokhari',
       houseRules: 'Includes morning tea, khaja, and laundry twice a week.',
     },
     createdAt: '2026-12-06T00:00:00.000Z',
@@ -249,6 +255,7 @@ export const SAMPLE_LISTINGS: RoomListing[] = [
       waterFacility: 'Scheduled / Melamchi Water',
       floorOrMeals: '3rd+ Floor',
       amenities: ['Bike Parking', 'High-Speed Wi-Fi', 'Solar / Inverter Backup'],
+      secondaryAddress: 'Mid-Baneshwor Milan Chowk, Ward 31',
       houseRules: 'Water Rs. 400/month flat. No loud gatherings after 10 PM.',
     },
     createdAt: '2026-12-06T00:00:00.000Z',
@@ -275,6 +282,7 @@ export const SAMPLE_LISTINGS: RoomListing[] = [
       waterFacility: '24/7 Water Supply',
       floorOrMeals: 'Ground Floor',
       amenities: ['Bike Parking', 'High-Speed Wi-Fi'],
+      secondaryAddress: 'Naya Bazar, Kirtipur',
       houseRules: 'No advance deposit required. Ideal for TU students.',
     },
     createdAt: '2026-12-06T00:00:00.000Z',
@@ -301,6 +309,7 @@ export const SAMPLE_LISTINGS: RoomListing[] = [
       waterFacility: '24/7 Water + Hot Geyser',
       floorOrMeals: '3 Meals + Tea Included',
       amenities: ['CCTV & Warden', 'Study Desk & Locker', 'High-Speed Wi-Fi', 'Inverter Backup'],
+      secondaryAddress: 'Panga Dobato, Kirtipur',
       houseRules: '24-hour female warden on site. Gate closes at 8:30 PM.',
     },
     createdAt: '2026-12-06T00:00:00.000Z',
@@ -329,6 +338,7 @@ export const SAMPLE_LISTINGS: RoomListing[] = [
       waterFacility: 'Solar / Hot Water',
       floorOrMeals: '2nd Floor',
       amenities: ['Furnished', 'Private Kitchen', 'High-Speed Wi-Fi', 'Bike Parking'],
+      secondaryAddress: 'Lakeside Street 14, Baidam',
       houseRules: 'Includes bed, wardrobe, and garden terrace access.',
     },
     createdAt: '2026-12-06T00:00:00.000Z',
@@ -355,6 +365,7 @@ export const SAMPLE_LISTINGS: RoomListing[] = [
       waterFacility: '24/7 Water Supply',
       floorOrMeals: '1st Floor',
       amenities: ['Bike Parking', 'High-Speed Wi-Fi'],
+      secondaryAddress: 'Near Western Regional Campus, Lamachaur',
       houseRules: '3 minutes walk to WRC Lamachaur gate.',
     },
     createdAt: '2026-12-06T00:00:00.000Z',
@@ -381,6 +392,7 @@ export const SAMPLE_LISTINGS: RoomListing[] = [
       waterFacility: '24/7 Water + Hot Geyser',
       floorOrMeals: '3 Meals + Tea Included',
       amenities: ['Study Desk & Locker', 'High-Speed Wi-Fi', 'Laundry Service', 'Bike Parking'],
+      secondaryAddress: 'Lamachaur Chowk, Ward 16',
       houseRules: 'Admission fee waived for full semester stays.',
     },
     createdAt: '2026-12-06T00:00:00.000Z',
@@ -409,6 +421,7 @@ export const SAMPLE_LISTINGS: RoomListing[] = [
       waterFacility: 'Tanker + Boring Water',
       floorOrMeals: '1st Floor',
       amenities: ['Car Parking', 'Bike Parking', 'Private Kitchen', 'Solar / Inverter Backup'],
+      secondaryAddress: 'Suryabinayak Chowk, Ward 6',
       houseRules: 'Dedicated water meter. Long-term family or student group preferred.',
     },
     createdAt: '2026-12-06T00:00:00.000Z',
@@ -435,11 +448,17 @@ export const SAMPLE_LISTINGS: RoomListing[] = [
       waterFacility: '24/7 Water Supply',
       floorOrMeals: '2 Meals Included',
       amenities: ['Study Desk & Locker', 'High-Speed Wi-Fi', 'CCTV & Warden'],
+      secondaryAddress: 'Suryabinayak Mandir Road, Ward 8',
       houseRules: 'Home-style dal bhat twice daily with evening tea.',
     },
     createdAt: '2026-12-06T00:00:00.000Z',
   },
 ];
+
+export function getSecondaryAddress(listing: Pick<RoomListing, 'municipality' | 'toleLandmark' | 'details'>): string {
+  const addr = listing.details?.secondaryAddress?.trim() || listing.toleLandmark?.trim();
+  return addr ? `${listing.municipality} · ${addr}` : listing.municipality;
+}
 
 export function getListingKeySpecs(listing: RoomListing): string[] {
   const d = listing.details;

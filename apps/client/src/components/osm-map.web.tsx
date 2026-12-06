@@ -4,7 +4,7 @@ import * as maplibregl from 'maplibre-gl';
 import { type CSSProperties, useEffect, useRef } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 
-import { formatCategoryLabel, getCampusLabel } from '@/lib/listings';
+import { formatCategoryLabel, getCampusLabel, getSecondaryAddress } from '@/lib/listings';
 import { formatPaisaToNpr } from '@/lib/money';
 
 import { OSM_MAP_STYLE, type OsmMapProps } from './osm-map.types';
@@ -12,7 +12,10 @@ import { OSM_MAP_STYLE, type OsmMapProps } from './osm-map.types';
 export function OsmMap({
   listings,
   selectedCampus,
+  focusedListingId,
+  focusCoords,
   onSelectListing,
+  onFocusListing,
   centerLng = 85.324,
   centerLat = 27.7033,
   zoom = 12,
@@ -21,8 +24,12 @@ export function OsmMap({
   const isMobile = width < 768;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const markersRef = useRef<maplibregl.Marker[]>([]);
   const onSelectRef = useRef(onSelectListing);
+  const onFocusRef = useRef(onFocusListing);
   onSelectRef.current = onSelectListing;
+  onFocusRef.current = onFocusListing;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -33,20 +40,61 @@ export function OsmMap({
     const highDpiRatio =
       typeof window !== 'undefined' ? Math.max(window.devicePixelRatio || 1, 2) : 2;
 
+    const initialLng = focusCoords?.longitude ?? centerLng;
+    const initialLat = focusCoords?.latitude ?? centerLat;
+    const initialZoom = focusCoords?.zoom ?? zoom;
+
     const map = new maplibregl.Map({
       container,
       style: OSM_MAP_STYLE,
-      center: [centerLng, centerLat],
-      zoom,
+      center: [initialLng, initialLat],
+      zoom: initialZoom,
       minZoom: 6,
       maxZoom: 18,
       pixelRatio: highDpiRatio,
     });
 
     map.addControl(new maplibregl.NavigationControl(), 'top-right');
+    mapRef.current = map;
+
+    return () => {
+      markersRef.current.forEach((marker) => marker.remove());
+      markersRef.current = [];
+      map.remove();
+      mapRef.current = null;
+    };
+    // Initialize map once on mount; camera flies smoothly via focusCoords effect below
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !focusCoords) {
+      return;
+    }
+
+    map.flyTo({
+      center: [focusCoords.longitude, focusCoords.latitude],
+      zoom: focusCoords.zoom ?? 16.5,
+      essential: true,
+      duration: 650,
+    });
+  }, [focusCoords]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) {
+      return;
+    }
+
+    markersRef.current.forEach((marker) => marker.remove());
+    markersRef.current = [];
+
     const campusLabel = getCampusLabel(selectedCampus);
 
-    const markers = listings.map((item) => {
+    const nextMarkers = listings.map((item) => {
+      const isFocused = item.id === focusedListingId;
+      const secondaryAddr = getSecondaryAddress(item);
       const walkText =
         item.estimatedWalkMinutes !== null && campusLabel
           ? `<div style="font-size:11px;color:#A71930;font-weight:600;margin-top:2px;">~${item.estimatedWalkMinutes} min walk to ${campusLabel}</div>`
@@ -56,9 +104,9 @@ export function OsmMap({
       popupNode.style.fontFamily = 'sans-serif';
       popupNode.style.color = '#242424';
       popupNode.innerHTML = `
-        <div style="font-size:11px;color:#A71930;font-weight:700;">${formatCategoryLabel(item.category)} · Live GPS Verified</div>
+        <div style="font-size:11px;color:#A71930;font-weight:700;">${formatCategoryLabel(item.category)} · Captured by GPS</div>
         <strong style="color:#242424;">${item.title}</strong><br/>
-        <span style="font-size:12px;color:#5C5454;">${item.municipality} · ${item.toleLandmark}</span><br/>
+        <span style="font-size:12px;color:#5C5454;">${secondaryAddr}</span><br/>
         ${walkText}
         <div style="margin-top:4px;font-weight:700;color:#A71930;">${formatPaisaToNpr(item.rentPaisa)}/mo <span style="color:#5C5454;font-weight:500;">· ${item.maskedPhone}</span></div>
         <button data-detail="1" style="margin-top:8px;min-height:44px;background:#A71930;color:#fff;border:none;border-radius:10px;padding:8px 14px;font-size:12px;font-weight:600;cursor:pointer;width:100%;">View Details</button>
@@ -71,22 +119,33 @@ export function OsmMap({
 
       const popup = new maplibregl.Popup({ offset: 18 }).setDOMContent(popupNode);
 
-      return new maplibregl.Marker({ color: '#A71930' })
+      const marker = new maplibregl.Marker({
+        color: '#A71930',
+        scale: isFocused ? 1.25 : 1,
+      })
         .setLngLat([item.longitude, item.latitude])
         .setPopup(popup)
         .addTo(map);
+
+      marker.getElement().addEventListener('click', () => {
+        onFocusRef.current?.(item);
+      });
+
+      if (isFocused) {
+        marker.getElement().style.filter = 'drop-shadow(0 0 6px rgba(167, 25, 48, 0.65))';
+        marker.togglePopup();
+      }
+
+      return marker;
     });
 
-    return () => {
-      markers.forEach((marker) => marker.remove());
-      map.remove();
-    };
-  }, [listings, selectedCampus, centerLng, centerLat, zoom]);
+    markersRef.current = nextMarkers;
+  }, [listings, selectedCampus, focusedListingId]);
 
   const mapContainerStyle: CSSProperties = {
     width: '100%',
-    height: isMobile ? 'calc(100dvh - 210px)' : '100%',
-    minHeight: isMobile ? 340 : 480,
+    height: isMobile ? 'calc(100dvh - 240px)' : '100%',
+    minHeight: isMobile ? 320 : 480,
   };
 
   return (

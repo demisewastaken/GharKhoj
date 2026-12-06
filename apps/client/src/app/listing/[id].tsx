@@ -21,6 +21,7 @@ import {
   filterSampleListings,
   formatCategoryLabel,
   getCampusLabel,
+  getSecondaryAddress,
   requestOwnerCall,
   type RoomListing,
 } from '@/lib/listings';
@@ -34,6 +35,44 @@ function SpecItem({ label, value }: { label: string; value?: string }) {
         {label}
       </Text>
       <Text className="mt-1 text-sm font-semibold text-[#242424]">{value}</Text>
+    </View>
+  );
+}
+
+function MapPinIcon() {
+  return (
+    <View className="h-4 w-4 items-center justify-center">
+      <View
+        style={{
+          width: 11,
+          height: 11,
+          borderRadius: 5.5,
+          borderWidth: 1.8,
+          borderColor: '#A71930',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}>
+        <View
+          style={{
+            width: 3.5,
+            height: 3.5,
+            borderRadius: 2,
+            backgroundColor: '#A71930',
+          }}
+        />
+      </View>
+      <View
+        style={{
+          width: 4.5,
+          height: 4.5,
+          borderRightWidth: 1.8,
+          borderBottomWidth: 1.8,
+          borderColor: '#A71930',
+          transform: [{ rotate: '45deg' }],
+          marginTop: -2.5,
+          backgroundColor: '#FCEBED',
+        }}
+      />
     </View>
   );
 }
@@ -100,6 +139,18 @@ export default function ListingDetailScreen() {
     }
   }
 
+  function handleShowOnMap() {
+    if (!listing) return;
+    router.push({
+      pathname: '/explore',
+      params: {
+        listingId: listing.id,
+        lat: String(listing.latitude),
+        lng: String(listing.longitude),
+      },
+    });
+  }
+
   if (loading) {
     return (
       <View
@@ -127,6 +178,7 @@ export default function ListingDetailScreen() {
 
   const { source: imageSource } = getListingImageSource(listing);
   const details = listing.details ?? { amenities: [] };
+  const secondaryAddressText = getSecondaryAddress(listing);
   const isHostel = listing.category === 'hostel';
   const primaryRoomOrSeater = isHostel
     ? details.seaterType ?? details.roomCount
@@ -149,11 +201,20 @@ export default function ListingDetailScreen() {
         className="flex-1"
         contentContainerClassName={`items-center px-3.5 sm:px-4 ${webTopPad} ${webBottomPad}`}>
         <View className="w-full max-w-3xl gap-4 sm:gap-5">
-          <Pressable
-            onPress={() => router.back()}
-            className="min-h-[44px] self-start justify-center rounded-xl border border-[#EADDDD] bg-white px-4 py-2 shadow-sm">
-            <Text className="text-xs font-semibold text-[#242424]">← Back to Listings</Text>
-          </Pressable>
+          <View className="flex-row items-center justify-between gap-2">
+            <Pressable
+              onPress={() => router.back()}
+              className="min-h-[44px] justify-center rounded-xl border border-[#EADDDD] bg-white px-4 py-2 shadow-sm">
+              <Text className="text-xs font-semibold text-[#242424]">← Back to Listings</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={handleShowOnMap}
+              className="min-h-[44px] flex-row items-center justify-center gap-1.5 rounded-xl border border-[#A71930] bg-[#FCEBED] px-4 py-2 shadow-sm">
+              <MapPinIcon />
+              <Text className="text-xs font-bold text-[#A71930]">Show on Map</Text>
+            </Pressable>
+          </View>
 
           <View className="overflow-hidden rounded-2xl border border-[#EADDDD] bg-white shadow-sm">
             <Image
@@ -163,7 +224,7 @@ export default function ListingDetailScreen() {
             />
             <View className="border-t border-[#F3D0D5] bg-[#FCEBED] px-4 py-2.5">
               <Text className="text-xs font-bold uppercase tracking-wide text-[#A71930]">
-                ✓ Live Camera &amp; GPS Verified ({listing.latitude.toFixed(5)},{' '}
+                ✓ Exact Location: Captured by GPS ({listing.latitude.toFixed(5)},{' '}
                 {listing.longitude.toFixed(5)})
               </Text>
             </View>
@@ -181,12 +242,24 @@ export default function ListingDetailScreen() {
 
             <Text className="text-xl font-bold text-[#242424] sm:text-2xl">{listing.title}</Text>
 
-            <View className="gap-1">
-              <Text className="text-sm font-semibold text-[#5C5454] sm:text-base">
-                {listing.municipality} · {listing.toleLandmark}
-              </Text>
+            <View className="gap-1.5 rounded-xl border border-[#F0E6E6] bg-[#FAF6F6] p-3.5">
+              <View className="flex-row items-center gap-2">
+                <View className="h-2.5 w-2.5 rounded-full bg-[#16A34A]" />
+                <Text className="flex-1 text-xs font-bold text-[#242424] sm:text-sm">
+                  Exact Location:{' '}
+                  <Text className="text-[#A71930]">
+                    Captured by GPS ({listing.latitude.toFixed(5)}, {listing.longitude.toFixed(5)})
+                  </Text>
+                </Text>
+              </View>
+              <View className="flex-row items-center gap-2">
+                <View className="h-2.5 w-2.5 rounded-full bg-[#A71930]" />
+                <Text className="flex-1 text-xs font-semibold text-[#5C5454] sm:text-sm">
+                  Secondary Address: {secondaryAddressText}
+                </Text>
+              </View>
               {listing.estimatedWalkMinutes !== null && campusLabel && (
-                <Text className="text-sm font-semibold text-[#A71930]">
+                <Text className="mt-0.5 text-sm font-semibold text-[#A71930]">
                   ~{listing.estimatedWalkMinutes} min walk to {campusLabel}
                 </Text>
               )}
@@ -277,16 +350,24 @@ export default function ListingDetailScreen() {
             {error && <Text className="text-xs font-medium text-[#D64550]">{error}</Text>}
           </View>
 
-          <Pressable
-            disabled={calling}
-            onPress={() => void handleCallOwner()}
-            className={`min-h-[44px] items-center justify-center rounded-xl px-5 py-3 ${
-              calling ? 'bg-[#881326]' : 'bg-[#A71930]'
-            }`}>
-            <Text className="text-sm font-bold text-white">
-              {calling ? 'Dialing...' : token ? 'Call Owner' : 'Verify to Call'}
-            </Text>
-          </Pressable>
+          <View className="flex-row items-center gap-2">
+            <Pressable
+              onPress={handleShowOnMap}
+              className="min-h-[44px] flex-row items-center justify-center gap-1 rounded-xl border border-[#A71930] bg-[#FCEBED] px-3.5 py-3">
+              <MapPinIcon />
+              <Text className="text-xs font-bold text-[#A71930]">Map</Text>
+            </Pressable>
+            <Pressable
+              disabled={calling}
+              onPress={() => void handleCallOwner()}
+              className={`min-h-[44px] items-center justify-center rounded-xl px-5 py-3 ${
+                calling ? 'bg-[#881326]' : 'bg-[#A71930]'
+              }`}>
+              <Text className="text-sm font-bold text-white">
+                {calling ? 'Dialing...' : token ? 'Call Owner' : 'Verify to Call'}
+              </Text>
+            </Pressable>
+          </View>
         </View>
       </View>
     </View>

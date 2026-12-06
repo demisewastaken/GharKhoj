@@ -21,14 +21,79 @@ import { signAccessToken } from '../utils/jwt.js';
 import { maskPhone } from '../utils/phone.js';
 import { SlidingWindowRateLimiter } from '../utils/rate-limit.js';
 
+const OTP_COOLDOWN_SECONDS = 60;
+
 const ErrorResponseSchema = z.object({
   error: z.string(),
+  message: z.string().optional(),
+  retryAfterSeconds: z.number().int().positive().optional(),
 });
 
 const DeleteAccountResponseSchema = z.object({
   deleted: z.literal(true),
   userId: z.string().uuid(),
 });
+
+export interface OtpCooldownRedisClient {
+  ttl: (key: string) => Promise<number>;
+  set: (key: string, value: string, options?: { EX?: number }) => Promise<unknown>;
+}
+
+class OtpCooldownStore {
+  private readonly memoryExpiresAt = new Map<string, number>();
+
+  constructor(
+    private readonly redis?: OtpCooldownRedisClient,
+    private readonly cooldownSeconds = OTP_COOLDOWN_SECONDS,
+  ) {}
+
+  private key(phoneE164: string): string {
+    return `otp:cooldown:${phoneE164}`;
+  }
+
+  async getRemainingSeconds(phoneE164: string): Promise<number> {
+    const cacheKey = this.key(phoneE164);
+
+    if (this.redis) {
+      try {
+        const ttl = await this.redis.ttl(cacheKey);
+        if (ttl > 0) {
+          return ttl;
+        }
+      } catch {
+        // Fall back to in-memory map if Redis is unavailable
+      }
+    }
+
+    const expiresAt = this.memoryExpiresAt.get(cacheKey);
+    if (!expiresAt) {
+      return 0;
+    }
+
+    const remainingMs = expiresAt - Date.now();
+    if (remainingMs <= 0) {
+      this.memoryExpiresAt.delete(cacheKey);
+      return 0;
+    }
+
+    return Math.ceil(remainingMs / 1000);
+  }
+
+  async startCooldown(phoneE164: string): Promise<number> {
+    const cacheKey = this.key(phoneE164);
+    this.memoryExpiresAt.set(cacheKey, Date.now() + this.cooldownSeconds * 1000);
+
+    if (this.redis) {
+      try {
+        await this.redis.set(cacheKey, '1', { EX: this.cooldownSeconds });
+      } catch {
+        // In-memory cooldown remains active even if Redis is unavailable
+      }
+    }
+
+    return this.cooldownSeconds;
+  }
+}
 
 interface TransactionalDb extends QueryableDb {
   connect?: () => Promise<QueryableDb & { release: () => void }>;
@@ -40,47 +105,67 @@ export interface AuthRoutesDeps {
   storage: MediaStorageService;
   jwtSecret: string;
   otpRateLimiter?: SlidingWindowRateLimiter;
+  otpCooldownRedis?: OtpCooldownRedisClient;
 }
 
 export function createAuthRoutes(deps: AuthRoutesDeps): FastifyPluginAsync {
   const phoneLimiter = deps.otpRateLimiter ?? new SlidingWindowRateLimiter(5, 10 * 60 * 1000);
   const ipLimiter = new SlidingWindowRateLimiter(30, 10 * 60 * 1000);
+  const cooldownStore = new OtpCooldownStore(deps.otpCooldownRedis, OTP_COOLDOWN_SECONDS);
   const requireAuth = createRequireAuth(deps.jwtSecret);
 
   return async (fastify) => {
     const app = fastify.withTypeProvider<ZodTypeProvider>();
 
-    app.post(
-      '/auth/request-otp',
-      {
-        schema: {
-          body: RequestOtpBodySchema,
-          response: {
-            200: RequestOtpResponseSchema,
-            429: ErrorResponseSchema,
+    for (const otpPath of ['/auth/request-otp', '/auth/otp/request'] as const) {
+      app.post(
+        otpPath,
+        {
+          schema: {
+            body: RequestOtpBodySchema,
+            response: {
+              200: RequestOtpResponseSchema,
+              429: ErrorResponseSchema,
+            },
           },
         },
-      },
-      async (request, reply) => {
-        const { phoneE164 } = request.body;
-        const phoneCheck = phoneLimiter.consume(`phone:${phoneE164}`);
-        const ipCheck = ipLimiter.consume(`ip:${request.ip}`);
+        async (request, reply) => {
+          const { phoneE164 } = request.body;
 
-        if (!phoneCheck.allowed || !ipCheck.allowed) {
-          const retryAfter = Math.max(phoneCheck.retryAfterSeconds, ipCheck.retryAfterSeconds);
-          reply.header('Retry-After', String(retryAfter));
-          return reply.code(429).send({
-            error: `Too many OTP requests. Retry in ${retryAfter}s.`,
-          });
-        }
+          const remaining = await cooldownStore.getRemainingSeconds(phoneE164);
+          if (remaining > 0) {
+            reply.header('Retry-After', String(remaining));
+            return reply.code(429).send({
+              error: 'OTP_COOLDOWN',
+              message: `Please wait ${remaining} seconds before requesting another OTP.`,
+              retryAfterSeconds: remaining,
+            });
+          }
 
-        const result = await deps.otpService.requestOtp(phoneE164);
-        return {
-          ok: true as const,
-          ...result,
-        };
-      },
-    );
+          const phoneCheck = phoneLimiter.consume(`phone:${phoneE164}`);
+          const ipCheck = ipLimiter.consume(`ip:${request.ip}`);
+
+          if (!phoneCheck.allowed || !ipCheck.allowed) {
+            const retryAfter = Math.max(phoneCheck.retryAfterSeconds, ipCheck.retryAfterSeconds);
+            reply.header('Retry-After', String(retryAfter));
+            return reply.code(429).send({
+              error: 'RATE_LIMITED',
+              message: `Too many OTP requests. Retry in ${retryAfter}s.`,
+              retryAfterSeconds: retryAfter,
+            });
+          }
+
+          const result = await deps.otpService.requestOtp(phoneE164);
+          const retryAfterSeconds = await cooldownStore.startCooldown(phoneE164);
+
+          return {
+            ok: true as const,
+            ...result,
+            retryAfterSeconds,
+          };
+        },
+      );
+    }
 
     app.post(
       '/auth/verify-otp',

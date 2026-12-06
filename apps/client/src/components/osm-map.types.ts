@@ -1,9 +1,18 @@
 import type { CampusId, RoomListing } from '@/lib/listings';
 
+export interface MapFocusCoords {
+  latitude: number;
+  longitude: number;
+  zoom?: number;
+}
+
 export interface OsmMapProps {
   listings: RoomListing[];
   selectedCampus?: CampusId;
+  focusedListingId?: string;
+  focusCoords?: MapFocusCoords;
   onSelectListing?: (listing: RoomListing) => void;
+  onFocusListing?: (listing: RoomListing) => void;
   centerLng?: number;
   centerLat?: number;
   zoom?: number;

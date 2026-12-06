@@ -27,6 +27,7 @@ export const ListingDetailsSchema = z.object({
   floorOrMeals: z.string().trim().max(80).optional(),
   amenities: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
   houseRules: z.string().trim().max(400).optional(),
+  secondaryAddress: z.string().trim().max(180).optional(),
 });
 export type ListingDetails = z.infer<typeof ListingDetailsSchema>;
 
@@ -54,7 +55,8 @@ export const CreateListingBodySchema = z.object({
   category: ListingCategorySchema,
   title: z.string().trim().min(3).max(160),
   municipality: MunicipalitySchema,
-  toleLandmark: z.string().trim().min(2).max(200),
+  toleLandmark: z.string().trim().max(200).optional(),
+  landmark: z.string().trim().max(200).optional(),
   description: z.string().trim().max(1000).default(''),
   rentPaisa: PaisaSchema,
   latitude: z.number().min(-90).max(90),

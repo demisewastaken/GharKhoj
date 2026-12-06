@@ -10,10 +10,49 @@ import {
   formatCategoryLabel,
   getCampusLabel,
   getListingKeySpecs,
+  getSecondaryAddress,
   requestOwnerCall,
   type RoomListing,
 } from '@/lib/listings';
 import { formatPaisaToNpr } from '@/lib/money';
+
+function MapPinIcon() {
+  return (
+    <View className="h-4 w-4 items-center justify-center">
+      <View
+        style={{
+          width: 11,
+          height: 11,
+          borderRadius: 5.5,
+          borderWidth: 1.8,
+          borderColor: '#A71930',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}>
+        <View
+          style={{
+            width: 3.5,
+            height: 3.5,
+            borderRadius: 2,
+            backgroundColor: '#A71930',
+          }}
+        />
+      </View>
+      <View
+        style={{
+          width: 4.5,
+          height: 4.5,
+          borderRightWidth: 1.8,
+          borderBottomWidth: 1.8,
+          borderColor: '#A71930',
+          transform: [{ rotate: '45deg' }],
+          marginTop: -2.5,
+          backgroundColor: '#FFFFFF',
+        }}
+      />
+    </View>
+  );
+}
 
 export function ListingCard({
   listing,
@@ -32,6 +71,7 @@ export function ListingCard({
   const { source: imageSource } = getListingImageSource(listing);
   const campusLabel = getCampusLabel(selectedCampus);
   const keySpecs = getListingKeySpecs(listing);
+  const secondaryAddressText = getSecondaryAddress(listing);
 
   function openDetail() {
     router.push({
@@ -39,6 +79,17 @@ export function ListingCard({
       params: {
         id: listing.id,
         ...(selectedCampus ? { campus: selectedCampus } : {}),
+      },
+    });
+  }
+
+  function openOnMap() {
+    router.push({
+      pathname: '/explore',
+      params: {
+        listingId: listing.id,
+        lat: String(listing.latitude),
+        lng: String(listing.longitude),
       },
     });
   }
@@ -97,11 +148,20 @@ export function ListingCard({
               {listing.title}
             </Text>
 
-            <View className="flex-row items-center gap-1.5">
-              <View className="h-2 w-2 rounded-full bg-[#A71930]" />
-              <Text className="flex-1 text-xs font-medium text-[#5C5454] sm:text-sm" numberOfLines={1}>
-                {listing.municipality} · {listing.toleLandmark}
-              </Text>
+            {/* Exact GPS Location + Secondary Address */}
+            <View className="gap-0.5">
+              <View className="flex-row items-center gap-1.5">
+                <View className="h-2 w-2 rounded-full bg-[#16A34A]" />
+                <Text className="text-xs font-semibold text-[#242424]">
+                  Exact Location: <Text className="text-[#A71930]">Captured by GPS</Text>
+                </Text>
+              </View>
+              <View className="flex-row items-center gap-1.5">
+                <View className="h-2 w-2 rounded-full bg-[#A71930]" />
+                <Text className="flex-1 text-xs font-medium text-[#5C5454]" numberOfLines={1}>
+                  Secondary Address: {secondaryAddressText}
+                </Text>
+              </View>
             </View>
 
             {keySpecs.length > 0 && (
@@ -130,7 +190,7 @@ export function ListingCard({
           </View>
 
           {isCompact ? (
-            <View className="mt-1 gap-3 border-t border-[#F0E6E6] pt-3">
+            <View className="mt-1 gap-2.5 border-t border-[#F0E6E6] pt-3">
               <View className="flex-row items-baseline justify-between gap-2">
                 <Text className="text-lg font-extrabold text-[#A71930]">
                   {formatPaisaToNpr(listing.rentPaisa)}
@@ -141,14 +201,25 @@ export function ListingCard({
                 </Text>
               </View>
 
-              <View className="flex-row gap-2.5">
+              <View className="flex-row gap-2">
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    openOnMap();
+                  }}
+                  className="min-h-[44px] flex-1 flex-row items-center justify-center gap-1 rounded-xl border border-[#A71930] bg-white px-2.5 py-2.5">
+                  <MapPinIcon />
+                  <Text className="text-xs font-semibold text-[#A71930]" numberOfLines={1}>
+                    Show on Map
+                  </Text>
+                </Pressable>
                 <Pressable
                   onPress={(e) => {
                     e.stopPropagation();
                     openDetail();
                   }}
-                  className="min-h-[44px] flex-1 items-center justify-center rounded-xl border border-[#A71930] bg-[#FCEBED] px-3 py-2.5">
-                  <Text className="text-sm font-semibold text-[#A71930]">Details</Text>
+                  className="min-h-[44px] items-center justify-center rounded-xl border border-[#A71930] bg-[#FCEBED] px-3.5 py-2.5">
+                  <Text className="text-xs font-semibold text-[#A71930]">Details</Text>
                 </Pressable>
                 <Pressable
                   disabled={calling}
@@ -159,7 +230,7 @@ export function ListingCard({
                   className={`min-h-[44px] flex-1 items-center justify-center rounded-xl px-3 py-2.5 ${
                     calling ? 'bg-[#881326]' : 'bg-[#A71930]'
                   }`}>
-                  <Text className="text-sm font-semibold text-white">
+                  <Text className="text-xs font-semibold text-white" numberOfLines={1}>
                     {calling ? 'Dialing...' : token ? 'Call Owner' : 'Verify to Call'}
                   </Text>
                 </Pressable>
@@ -175,7 +246,16 @@ export function ListingCard({
                 <Text className="text-xs text-[#5C5454]">Owner: {listing.maskedPhone}</Text>
               </View>
 
-              <View className="flex-row items-center gap-2">
+              <View className="flex-row flex-wrap items-center gap-2">
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    openOnMap();
+                  }}
+                  className="min-h-[44px] flex-row items-center justify-center gap-1.5 rounded-xl border border-[#A71930] bg-white px-3.5 py-2.5">
+                  <MapPinIcon />
+                  <Text className="text-sm font-semibold text-[#A71930]">Show on Map</Text>
+                </Pressable>
                 <Pressable
                   onPress={(e) => {
                     e.stopPropagation();

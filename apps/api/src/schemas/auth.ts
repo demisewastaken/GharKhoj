@@ -15,6 +15,7 @@ export const RequestOtpResponseSchema = z.object({
   ok: z.literal(true),
   delivery: z.enum(['whatsapp', 'dev']),
   expiresInSeconds: z.number().int().positive(),
+  retryAfterSeconds: z.number().int().positive(),
   devOtp: z.string().length(6).optional(),
 });
 

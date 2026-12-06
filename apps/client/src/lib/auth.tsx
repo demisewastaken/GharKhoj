@@ -15,7 +15,20 @@ export interface RequestOtpResult {
   ok: true;
   delivery: 'whatsapp' | 'dev';
   expiresInSeconds: number;
+  retryAfterSeconds?: number;
   devOtp?: string;
+}
+
+export class OtpRequestError extends Error {
+  status: number;
+  retryAfterSeconds?: number;
+
+  constructor(message: string, status: number, retryAfterSeconds?: number) {
+    super(message);
+    this.name = 'OtpRequestError';
+    this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
 }
 
 interface AuthContextValue {
@@ -72,9 +85,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const body = (await response.json().catch(() => ({}))) as RequestOtpResult & {
       error?: string;
       message?: string;
+      retryAfterSeconds?: number;
     };
     if (!response.ok) {
-      throw new Error(body.message ?? body.error ?? `OTP request failed (${response.status})`);
+      throw new OtpRequestError(
+        body.message ?? body.error ?? `OTP request failed (${response.status})`,
+        response.status,
+        typeof body.retryAfterSeconds === 'number' ? body.retryAfterSeconds : undefined,
+      );
     }
     return body;
   }

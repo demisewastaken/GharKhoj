@@ -97,7 +97,7 @@ export function CameraCapture() {
   const [category, setCategory] = useState<ListingCategory>('room_flat');
   const [title, setTitle] = useState('');
   const [municipality, setMunicipality] = useState<Municipality>('Kathmandu');
-  const [toleLandmark, setToleLandmark] = useState('');
+  const [secondaryAddress, setSecondaryAddress] = useState('');
   const [rentNpr, setRentNpr] = useState('');
   const [description, setDescription] = useState('');
 
@@ -430,10 +430,8 @@ export function CameraCapture() {
       setSubmitError('Title must be at least 3 characters.');
       return;
     }
-    if (toleLandmark.trim().length < 2) {
-      setSubmitError('Enter a Tole / Landmark.');
-      return;
-    }
+
+    const trimmedSecondaryAddress = secondaryAddress.trim();
 
     setIsSubmitting(true);
     try {
@@ -441,7 +439,8 @@ export function CameraCapture() {
         category,
         title: title.trim(),
         municipality,
-        toleLandmark: toleLandmark.trim(),
+        toleLandmark: trimmedSecondaryAddress || `${municipality} (GPS Verified)`,
+        ...(trimmedSecondaryAddress ? { landmark: trimmedSecondaryAddress } : {}),
         description: description.trim(),
         rentPaisa,
         latitude: capture.latitude,
@@ -456,13 +455,14 @@ export function CameraCapture() {
           waterFacility,
           floorOrMeals,
           amenities,
+          ...(trimmedSecondaryAddress ? { secondaryAddress: trimmedSecondaryAddress } : {}),
           ...(houseRules.trim() ? { houseRules: houseRules.trim() } : {}),
         },
       });
 
       setCapture(null);
       setTitle('');
-      setToleLandmark('');
+      setSecondaryAddress('');
       setRentNpr('');
       setDescription('');
       setHouseRules('');
@@ -491,7 +491,7 @@ export function CameraCapture() {
           <View className="flex-row flex-wrap items-center justify-between gap-2 border-t border-[#F3D0D5] bg-[#FCEBED] px-4 py-3">
             <View className="min-w-0 flex-1 gap-0.5">
               <Text className="text-xs font-bold uppercase tracking-wide text-[#A71930]">
-                GPS Location Locked (Read-Only)
+                Exact Location: Captured by GPS
               </Text>
               <Text className="text-xs font-medium text-[#242424]">
                 {capture.latitude.toFixed(5)}, {capture.longitude.toFixed(5)} · Live Camera
@@ -581,12 +581,12 @@ export function CameraCapture() {
 
           <View className="gap-1.5">
             <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
-              Tole / Landmark
+              Secondary Address / Landmark (Optional)
             </Text>
             <TextInput
-              value={toleLandmark}
-              onChangeText={setToleLandmark}
-              placeholder="e.g., Near Pulchowk Campus Gate, Ward 3"
+              value={secondaryAddress}
+              onChangeText={setSecondaryAddress}
+              placeholder="e.g., Near Pulchowk Campus Gate, Ward 3, House #12"
               placeholderTextColor="#8E8484"
               style={{ fontSize: 16 }}
               className="min-h-[44px] rounded-xl border border-[#EADDDD] bg-white px-3.5 py-2.5 text-[#242424]"
@@ -736,7 +736,8 @@ export function CameraCapture() {
           <View className="flex-row items-center gap-2">
             <View className="h-2.5 w-2.5 rounded-full bg-[#16A34A]" />
             <Text className="text-xs font-bold text-[#A71930]">
-              ✓ GPS Locked: {lockedCoords.latitude.toFixed(4)}, {lockedCoords.longitude.toFixed(4)}
+              ✓ Exact Location: Captured by GPS ({lockedCoords.latitude.toFixed(5)},{' '}
+              {lockedCoords.longitude.toFixed(5)})
             </Text>
           </View>
         ) : (
