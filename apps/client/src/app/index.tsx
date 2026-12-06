@@ -35,9 +35,15 @@ function HeroMountainSilhouette({ compact }: { compact: boolean }) {
   return (
     <View
       pointerEvents="none"
-      className={`absolute right-0 bottom-0 top-0 overflow-hidden opacity-85 ${
-        compact ? 'w-44' : 'w-72'
-      }`}>
+      style={{
+        position: 'absolute',
+        right: 0,
+        top: 0,
+        bottom: 0,
+        width: compact ? 176 : 288,
+        overflow: 'hidden',
+        opacity: 0.85,
+      }}>
       <View
         style={{
           position: 'absolute',
@@ -143,22 +149,28 @@ export default function HomeScreen() {
         } as object)
       : { backgroundColor: '#FFF9FA' };
 
-  const webTopPad = Platform.OS === 'web' ? (isMobile ? 'pt-20' : 'pt-24') : 'pt-4';
-  const webBottomPad = Platform.OS === 'web' && isMobile ? 'pb-28' : 'pb-12';
+  const chipStyle = (selected: boolean) => ({
+    minHeight: 44,
+    justifyContent: 'center' as const,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: selected ? '#A71930' : '#EADDDD',
+    backgroundColor: selected ? '#A71930' : '#FFFFFF',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  });
 
   const municipalityChips = (
     <>
       <Pressable
         onPress={() => setMunicipality(undefined)}
-        className={`min-h-[44px] justify-center rounded-full border px-4 py-2 ${
-          municipality === undefined
-            ? 'border-[#A71930] bg-[#A71930]'
-            : 'border-[#EADDDD] bg-white'
-        }`}>
+        style={chipStyle(municipality === undefined)}>
         <Text
-          className={`text-xs font-semibold ${
-            municipality === undefined ? 'text-white' : 'text-[#242424]'
-          }`}>
+          style={{
+            fontSize: 12,
+            fontWeight: '600',
+            color: municipality === undefined ? '#FFFFFF' : '#242424',
+          }}>
           All Cities
         </Text>
       </Pressable>
@@ -168,10 +180,13 @@ export default function HomeScreen() {
           <Pressable
             key={city}
             onPress={() => setMunicipality(selected ? undefined : city)}
-            className={`min-h-[44px] justify-center rounded-full border px-4 py-2 ${
-              selected ? 'border-[#A71930] bg-[#A71930]' : 'border-[#EADDDD] bg-white'
-            }`}>
-            <Text className={`text-xs font-semibold ${selected ? 'text-white' : 'text-[#242424]'}`}>
+            style={chipStyle(selected)}>
+            <Text
+              style={{
+                fontSize: 12,
+                fontWeight: '600',
+                color: selected ? '#FFFFFF' : '#242424',
+              }}>
               {city}
             </Text>
           </Pressable>
@@ -187,13 +202,13 @@ export default function HomeScreen() {
           setCampus(undefined);
           setMaxWalkMinutes(undefined);
         }}
-        className={`min-h-[44px] justify-center rounded-full border px-4 py-2 ${
-          campus === undefined ? 'border-[#A71930] bg-[#A71930]' : 'border-[#EADDDD] bg-white'
-        }`}>
+        style={chipStyle(campus === undefined)}>
         <Text
-          className={`text-xs font-semibold ${
-            campus === undefined ? 'text-white' : 'text-[#242424]'
-          }`}>
+          style={{
+            fontSize: 12,
+            fontWeight: '600',
+            color: campus === undefined ? '#FFFFFF' : '#242424',
+          }}>
           Any College
         </Text>
       </Pressable>
@@ -203,10 +218,13 @@ export default function HomeScreen() {
           <Pressable
             key={c.id}
             onPress={() => setCampus(selected ? undefined : c.id)}
-            className={`min-h-[44px] justify-center rounded-full border px-4 py-2 ${
-              selected ? 'border-[#A71930] bg-[#A71930]' : 'border-[#EADDDD] bg-white'
-            }`}>
-            <Text className={`text-xs font-semibold ${selected ? 'text-white' : 'text-[#242424]'}`}>
+            style={chipStyle(selected)}>
+            <Text
+              style={{
+                fontSize: 12,
+                fontWeight: '600',
+                color: selected ? '#FFFFFF' : '#242424',
+              }}>
               {c.label}
             </Text>
           </Pressable>
@@ -219,11 +237,13 @@ export default function HomeScreen() {
             <Pressable
               key={mins}
               onPress={() => setMaxWalkMinutes(selected ? undefined : mins)}
-              className={`min-h-[44px] justify-center rounded-full border px-3.5 py-2 ${
-                selected ? 'border-[#A71930] bg-[#A71930]' : 'border-[#EADDDD] bg-white'
-              }`}>
+              style={chipStyle(selected)}>
               <Text
-                className={`text-xs font-semibold ${selected ? 'text-white' : 'text-[#242424]'}`}>
+                style={{
+                  fontSize: 12,
+                  fontWeight: '600',
+                  color: selected ? '#FFFFFF' : '#242424',
+                }}>
                 {mins}m
               </Text>
             </Pressable>
@@ -234,50 +254,89 @@ export default function HomeScreen() {
 
   return (
     <View
-      className="flex-1 bg-[#FAF6F6]"
-      style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
+      style={{
+        flex: 1,
+        backgroundColor: '#FAF6F6',
+        paddingTop: Platform.OS === 'web' ? insets.top : 0,
+      }}>
       <ScrollView
-        className="flex-1"
-        contentContainerClassName={`items-center px-3.5 sm:px-4 ${webTopPad} ${webBottomPad}`}>
-        <View className="w-full max-w-4xl gap-4 sm:gap-5">
+        style={{ flex: 1 }}
+        contentContainerStyle={{
+          alignItems: 'center',
+          paddingHorizontal: 14,
+          paddingTop: Platform.OS === 'web' ? (isMobile ? 80 : 96) : 14,
+          paddingBottom: 110,
+        }}>
+        <View style={{ width: '100%', maxWidth: 896, gap: isMobile ? 14 : 20 }}>
           {/* Hero Banner Card */}
           <View
-            style={heroGradientStyle}
-            className={`relative overflow-hidden rounded-2xl border border-[#EADDDD] bg-white shadow-sm ${
-              isMobile ? 'p-4' : 'p-7'
-            }`}>
+            style={[
+              {
+                position: 'relative',
+                overflow: 'hidden',
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: '#EADDDD',
+                backgroundColor: '#FFFFFF',
+                padding: isMobile ? 16 : 28,
+              },
+              heroGradientStyle,
+            ]}>
             <HeroMountainSilhouette compact={isMobile} />
-            <View className="relative z-10 max-w-xl">
+            <View style={{ position: 'relative', zIndex: 10, maxWidth: 576 }}>
               <Text
-                style={{ fontSize: isMobile ? 30 : 44, lineHeight: isMobile ? 36 : 50 }}
-                className="font-extrabold tracking-tight">
+                style={{
+                  fontSize: isMobile ? 30 : 44,
+                  lineHeight: isMobile ? 36 : 50,
+                  fontWeight: '800',
+                }}>
                 <Text style={{ color: '#242424' }}>Ghar</Text>
                 <Text style={{ color: '#A71930' }}>Khoj</Text>
               </Text>
-              <Text className="mt-0.5 text-[11px] font-extrabold tracking-widest sm:text-xs">
+              <Text
+                style={{
+                  marginTop: 2,
+                  fontSize: isMobile ? 11 : 12,
+                  fontWeight: '800',
+                  letterSpacing: 1.1,
+                }}>
                 <Text style={{ color: '#242424' }}>FIND YOUR PLACE. </Text>
                 <Text style={{ color: '#A71930' }}>FIND YOUR HOME.</Text>
               </Text>
               <Text
-                className={`text-[#5C5454] ${
-                  isMobile ? 'mt-1.5 text-xs leading-4' : 'mt-2.5 text-sm leading-5'
-                }`}>
+                style={{
+                  color: '#5C5454',
+                  marginTop: isMobile ? 6 : 10,
+                  fontSize: isMobile ? 12 : 14,
+                  lineHeight: isMobile ? 17 : 20,
+                }}>
                 Verified Rooms, Flats &amp; Hostels across Nepal with live GPS camera proof and
                 anti-fraud price benchmarks.
               </Text>
 
-              <View className="mt-3 flex-row flex-wrap items-center gap-2">
-                <View className="flex-row items-center gap-1.5">
+              <View
+                style={{
+                  marginTop: 12,
+                  flexDirection: 'row',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: 8,
+                }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   <View
-                    className={`h-2.5 w-2.5 rounded-full ${
-                      apiStatus === 'online'
-                        ? 'bg-[#A71930]'
-                        : isConnectingListings || apiStatus === 'connecting'
-                          ? 'bg-[#D64550]'
-                          : 'bg-[#9A5210]'
-                    }`}
+                    style={{
+                      width: 10,
+                      height: 10,
+                      borderRadius: 5,
+                      backgroundColor:
+                        apiStatus === 'online'
+                          ? '#A71930'
+                          : isConnectingListings || apiStatus === 'connecting'
+                            ? '#D64550'
+                            : '#9A5210',
+                    }}
                   />
-                  <Text className="text-xs font-semibold text-[#242424]">
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: '#242424' }}>
                     {apiStatus === 'online'
                       ? 'API: online'
                       : isConnectingListings || apiStatus === 'connecting'
@@ -287,7 +346,7 @@ export default function HomeScreen() {
                 </View>
 
                 {!isConnectingListings && (
-                  <Text className="text-xs text-[#5C5454]">
+                  <Text style={{ fontSize: 12, color: '#5C5454' }}>
                     |{' '}
                     {usingFallback
                       ? 'Showing sample Nepal listings'
@@ -301,7 +360,15 @@ export default function HomeScreen() {
           <InstallAppBanner />
 
           {/* Category Segmented Control */}
-          <View className="flex-row rounded-2xl border border-[#EADDDD] bg-white p-1.5 shadow-sm">
+          <View
+            style={{
+              flexDirection: 'row',
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: '#EADDDD',
+              backgroundColor: '#FFFFFF',
+              padding: 6,
+            }}>
             {(
               [
                 { id: 'all', label: 'All' },
@@ -314,13 +381,21 @@ export default function HomeScreen() {
                 <Pressable
                   key={pill.id}
                   onPress={() => setCategory(pill.id)}
-                  className={`min-h-[44px] flex-1 items-center justify-center rounded-xl py-2 ${
-                    active ? 'bg-[#A71930]' : 'bg-transparent'
-                  }`}>
+                  style={{
+                    minHeight: 44,
+                    flex: 1,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: 12,
+                    paddingVertical: 8,
+                    backgroundColor: active ? '#A71930' : 'transparent',
+                  }}>
                   <Text
-                    className={`text-sm font-semibold ${
-                      active ? 'text-white' : 'text-[#242424]'
-                    }`}>
+                    style={{
+                      fontSize: 14,
+                      fontWeight: '600',
+                      color: active ? '#FFFFFF' : '#242424',
+                    }}>
                     {pill.label}
                   </Text>
                 </Pressable>
@@ -329,15 +404,38 @@ export default function HomeScreen() {
           </View>
 
           {/* Search & Filter Controls */}
-          <View className="gap-3.5 rounded-2xl border border-[#EADDDD] bg-white p-4 shadow-sm sm:gap-4 sm:p-5">
-            <View className={isCompact ? 'flex-col gap-2.5' : 'flex-row gap-3'}>
+          <View
+            style={{
+              gap: 14,
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: '#EADDDD',
+              backgroundColor: '#FFFFFF',
+              padding: 16,
+            }}>
+            <View
+              style={{
+                flexDirection: isCompact ? 'column' : 'row',
+                gap: isCompact ? 10 : 12,
+              }}>
               <TextInput
                 value={searchQuery}
                 onChangeText={setSearchQuery}
                 placeholder="Search title or location (e.g., Pulchowk)..."
                 placeholderTextColor="#8E8484"
-                style={{ fontSize: 16 }}
-                className="min-h-[44px] flex-1 rounded-xl border border-[#EADDDD] bg-[#FAF6F6] px-4 py-2.5 text-[#242424]"
+                style={{
+                  fontSize: 16,
+                  minHeight: 44,
+                  flex: isCompact ? undefined : 1,
+                  width: isCompact ? '100%' : undefined,
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: '#EADDDD',
+                  backgroundColor: '#FAF6F6',
+                  paddingHorizontal: 14,
+                  paddingVertical: 10,
+                  color: '#242424',
+                }}
               />
               <TextInput
                 value={maxBudgetNpr}
@@ -345,16 +443,31 @@ export default function HomeScreen() {
                 keyboardType="numeric"
                 placeholder="Max Budget (Rs.)"
                 placeholderTextColor="#8E8484"
-                style={{ fontSize: 16 }}
-                className={`min-h-[44px] rounded-xl border border-[#EADDDD] bg-[#FAF6F6] px-4 py-2.5 text-[#242424] ${
-                  isCompact ? 'w-full' : 'w-44'
-                }`}
+                style={{
+                  fontSize: 16,
+                  minHeight: 44,
+                  width: isCompact ? '100%' : 176,
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: '#EADDDD',
+                  backgroundColor: '#FAF6F6',
+                  paddingHorizontal: 14,
+                  paddingVertical: 10,
+                  color: '#242424',
+                }}
               />
             </View>
 
             {/* Municipality */}
-            <View className="gap-1.5">
-              <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
+            <View style={{ gap: 6 }}>
+              <Text
+                style={{
+                  fontSize: 11,
+                  fontWeight: '700',
+                  letterSpacing: 0.6,
+                  textTransform: 'uppercase',
+                  color: '#5C5454',
+                }}>
                 Municipality
               </Text>
               {isMobile ? (
@@ -365,13 +478,22 @@ export default function HomeScreen() {
                   {municipalityChips}
                 </ScrollView>
               ) : (
-                <View className="flex-row flex-wrap gap-2">{municipalityChips}</View>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {municipalityChips}
+                </View>
               )}
             </View>
 
             {/* Near College & Walk Time */}
-            <View className="gap-1.5">
-              <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
+            <View style={{ gap: 6 }}>
+              <Text
+                style={{
+                  fontSize: 11,
+                  fontWeight: '700',
+                  letterSpacing: 0.6,
+                  textTransform: 'uppercase',
+                  color: '#5C5454',
+                }}>
                 Near College &amp; Walk Time
               </Text>
               {isMobile ? (
@@ -382,16 +504,26 @@ export default function HomeScreen() {
                   {collegeChips}
                 </ScrollView>
               ) : (
-                <View className="flex-row flex-wrap items-center gap-2">{collegeChips}</View>
+                <View
+                  style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                  {collegeChips}
+                </View>
               )}
             </View>
           </View>
 
           {/* Listings Feed */}
-          <View className="gap-3.5 sm:gap-4">
+          <View style={{ gap: 14 }}>
             {listings.length === 0 ? (
-              <View className="rounded-2xl border border-[#EADDDD] bg-white p-8">
-                <Text className="text-center text-sm text-[#5C5454]">
+              <View
+                style={{
+                  borderRadius: 16,
+                  borderWidth: 1,
+                  borderColor: '#EADDDD',
+                  backgroundColor: '#FFFFFF',
+                  padding: 32,
+                }}>
+                <Text style={{ textAlign: 'center', fontSize: 14, color: '#5C5454' }}>
                   No rooms or hostels matched your filters. Try adjusting walk time or budget.
                 </Text>
               </View>
@@ -404,8 +536,19 @@ export default function HomeScreen() {
 
           <Pressable
             onPress={() => router.push('/privacy')}
-            className="min-h-[44px] items-center justify-center pt-1">
-            <Text className="text-xs font-medium text-[#5C5454] underline">
+            style={{
+              minHeight: 44,
+              alignItems: 'center',
+              justifyContent: 'center',
+              paddingTop: 4,
+            }}>
+            <Text
+              style={{
+                fontSize: 12,
+                fontWeight: '500',
+                color: '#5C5454',
+                textDecorationLine: 'underline',
+              }}>
               Privacy Policy &amp; Data Safety
             </Text>
           </Pressable>

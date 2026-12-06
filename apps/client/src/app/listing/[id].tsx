@@ -3,6 +3,7 @@ import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import {
   Image,
   Linking,
+  Modal,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Platform,
@@ -32,18 +33,41 @@ import { formatPaisaToNpr } from '@/lib/money';
 function SpecItem({ label, value }: { label: string; value?: string }) {
   if (!value) return null;
   return (
-    <View className="min-w-[140px] flex-1 rounded-xl border border-[#F0E6E6] bg-[#FAF6F6] p-3">
-      <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
+    <View
+      style={{
+        minWidth: 140,
+        flex: 1,
+        flexBasis: '45%',
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: '#F0E6E6',
+        backgroundColor: '#FAF6F6',
+        padding: 12,
+      }}
+      className="min-w-[140px] flex-1 rounded-xl border border-[#F0E6E6] bg-[#FAF6F6] p-3">
+      <Text
+        style={{
+          fontSize: 11,
+          fontWeight: '700',
+          letterSpacing: 0.6,
+          textTransform: 'uppercase',
+          color: '#5C5454',
+        }}
+        className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
         {label}
       </Text>
-      <Text className="mt-1 text-sm font-semibold text-[#242424]">{value}</Text>
+      <Text
+        style={{ marginTop: 4, fontSize: 14, fontWeight: '600', color: '#242424' }}
+        className="mt-1 text-sm font-semibold text-[#242424]">
+        {value}
+      </Text>
     </View>
   );
 }
 
 function MapPinIcon() {
   return (
-    <View className="h-4 w-4 items-center justify-center">
+    <View style={{ width: 16, height: 16, alignItems: 'center', justifyContent: 'center' }}>
       <View
         style={{
           width: 11,
@@ -82,7 +106,7 @@ function MapPinIcon() {
 export default function ListingDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const isMobile = width < 768;
 
   const params = useLocalSearchParams<{ id?: string; campus?: CampusId }>();
@@ -98,8 +122,15 @@ export default function ListingDetailScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
-  const [galleryWidth, setGalleryWidth] = useState(Math.min(Math.max(width - 32, 280), 768));
+  const [measuredGalleryWidth, setMeasuredGalleryWidth] = useState<number | null>(null);
   const galleryScrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
+
+  // Full-screen pinch/button zoom lightbox modal
+  const [zoomModalOpen, setZoomModalOpen] = useState(false);
+  const [modalPhotoIndex, setModalPhotoIndex] = useState(0);
+  const [zoomScale, setZoomScale] = useState(1);
+
+  const slideWidth = measuredGalleryWidth ?? Math.min(Math.max(width - 28, 260), 768);
 
   useEffect(() => {
     let active = true;
@@ -167,24 +198,44 @@ export default function ListingDetailScreen() {
     const clamped = Math.max(0, Math.min(index, total - 1));
     setActivePhotoIndex(clamped);
     galleryScrollRef.current?.scrollTo({
-      x: clamped * galleryWidth,
+      x: clamped * slideWidth,
       animated: true,
     });
   }
 
   function handleGalleryScrollEnd(event: NativeSyntheticEvent<NativeScrollEvent>) {
-    if (galleryWidth <= 0) return;
+    if (slideWidth <= 0) return;
     const offsetX = event.nativeEvent.contentOffset.x;
-    const idx = Math.round(offsetX / galleryWidth);
+    const idx = Math.round(offsetX / slideWidth);
     setActivePhotoIndex(idx);
   }
+
+  function openPhotoModal(index: number) {
+    setModalPhotoIndex(index);
+    setZoomScale(1);
+    setZoomModalOpen(true);
+  }
+
+  function adjustZoom(delta: number) {
+    setZoomScale((prev) => Math.max(1, Math.min(4, Number((prev + delta).toFixed(2)))));
+  }
+
+  const rootTopPad = Platform.OS === 'web' ? insets.top : 0;
 
   if (loading) {
     return (
       <View
-        className="flex-1 items-center justify-center bg-[#FAF6F6]"
-        style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
-        <Text className="text-sm text-[#5C5454]">Loading listing...</Text>
+        style={{
+          flex: 1,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: '#FAF6F6',
+          paddingTop: rootTopPad,
+        }}
+        className="flex-1 items-center justify-center bg-[#FAF6F6]">
+        <Text style={{ fontSize: 14, color: '#5C5454' }} className="text-sm text-[#5C5454]">
+          Loading listing...
+        </Text>
       </View>
     );
   }
@@ -192,13 +243,34 @@ export default function ListingDetailScreen() {
   if (!listing) {
     return (
       <View
-        className="flex-1 items-center justify-center gap-4 bg-[#FAF6F6] px-6"
-        style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
-        <Text className="text-base font-semibold text-[#242424]">Listing not found</Text>
+        style={{
+          flex: 1,
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 16,
+          backgroundColor: '#FAF6F6',
+          paddingHorizontal: 24,
+          paddingTop: rootTopPad,
+        }}
+        className="flex-1 items-center justify-center gap-4 bg-[#FAF6F6] px-6">
+        <Text
+          style={{ fontSize: 16, fontWeight: '600', color: '#242424' }}
+          className="text-base font-semibold text-[#242424]">
+          Listing not found
+        </Text>
         <Pressable
           onPress={() => router.back()}
+          style={{
+            minHeight: 44,
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderRadius: 12,
+            backgroundColor: '#A71930',
+            paddingHorizontal: 20,
+            paddingVertical: 10,
+          }}
           className="min-h-[44px] items-center justify-center rounded-xl bg-[#A71930] px-5 py-2.5">
-          <Text className="text-sm font-semibold text-white">Go Back</Text>
+          <Text style={{ fontSize: 14, fontWeight: '600', color: '#FFFFFF' }}>Go Back</Text>
         </Pressable>
       </View>
     );
@@ -206,6 +278,7 @@ export default function ListingDetailScreen() {
 
   const gallerySources = getListingGallerySources(listing);
   const safeActiveIndex = Math.min(activePhotoIndex, gallerySources.length - 1);
+  const safeModalIndex = Math.min(modalPhotoIndex, gallerySources.length - 1);
   const details = listing.details ?? { amenities: [] };
   const secondaryAddressText = getSecondaryAddress(listing);
   const isHostel = listing.category === 'hostel';
@@ -222,40 +295,80 @@ export default function ListingDetailScreen() {
   );
 
   const galleryHeight = isMobile ? 240 : 320;
-  const webTopPad = Platform.OS === 'web' ? (isMobile ? 'pt-20' : 'pt-24') : 'pt-4';
-  const webBottomPad = Platform.OS === 'web' && isMobile ? 'pb-48' : 'pb-36';
 
   return (
-    <View className="flex-1 bg-[#FAF6F6]" style={{ paddingTop: insets.top }}>
+    <View style={{ flex: 1, backgroundColor: '#FAF6F6', paddingTop: rootTopPad }}>
       <ScrollView
-        className="flex-1"
-        contentContainerClassName={`items-center px-3.5 sm:px-4 ${webTopPad} ${webBottomPad}`}>
-        <View className="w-full max-w-3xl gap-4 sm:gap-5">
-          <View className="flex-row items-center justify-between gap-2">
+        style={{ flex: 1 }}
+        contentContainerStyle={{
+          alignItems: 'center',
+          paddingHorizontal: 14,
+          paddingTop: Platform.OS === 'web' ? (isMobile ? 80 : 96) : 16,
+          paddingBottom: 110,
+        }}>
+        <View style={{ width: '100%', maxWidth: 768, gap: 16 }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+            }}>
             <Pressable
               onPress={() => router.back()}
-              className="min-h-[44px] justify-center rounded-xl border border-[#EADDDD] bg-white px-4 py-2 shadow-sm">
-              <Text className="text-xs font-semibold text-[#242424]">← Back to Listings</Text>
+              style={{
+                minHeight: 44,
+                justifyContent: 'center',
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: '#EADDDD',
+                backgroundColor: '#FFFFFF',
+                paddingHorizontal: 16,
+                paddingVertical: 8,
+              }}>
+              <Text style={{ fontSize: 12, fontWeight: '600', color: '#242424' }}>
+                ← Back to Listings
+              </Text>
             </Pressable>
 
             <Pressable
               onPress={handleShowOnMap}
-              className="min-h-[44px] flex-row items-center justify-center gap-1.5 rounded-xl border border-[#A71930] bg-[#FCEBED] px-4 py-2 shadow-sm">
+              style={{
+                minHeight: 44,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: '#A71930',
+                backgroundColor: '#FCEBED',
+                paddingHorizontal: 16,
+                paddingVertical: 8,
+              }}>
               <MapPinIcon />
-              <Text className="text-xs font-bold text-[#A71930]">Show on Map</Text>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#A71930' }}>
+                Show on Map
+              </Text>
             </Pressable>
           </View>
 
-          {/* Swipeable Horizontal Multi-Photo Gallery */}
+          {/* Swipeable Horizontal Multi-Photo Gallery (Tap to open Zoom Lightbox) */}
           <View
             onLayout={(e) => {
               const w = e.nativeEvent.layout.width;
-              if (w > 0 && Math.abs(w - galleryWidth) > 2) {
-                setGalleryWidth(w);
+              if (w > 0 && w !== measuredGalleryWidth) {
+                setMeasuredGalleryWidth(w);
               }
             }}
-            className="overflow-hidden rounded-2xl border border-[#EADDDD] bg-white shadow-sm">
-            <View className="relative" style={{ height: galleryHeight }}>
+            style={{
+              overflow: 'hidden',
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: '#EADDDD',
+              backgroundColor: '#FFFFFF',
+            }}>
+            <View style={{ position: 'relative', height: galleryHeight }}>
               <ScrollView
                 ref={galleryScrollRef}
                 horizontal
@@ -264,37 +377,92 @@ export default function ListingDetailScreen() {
                 onMomentumScrollEnd={handleGalleryScrollEnd}
                 scrollEventThrottle={16}>
                 {gallerySources.map((src, idx) => (
-                  <View
+                  <Pressable
                     key={`gallery-slide-${idx}`}
-                    style={{ width: galleryWidth, height: galleryHeight }}
-                    className="bg-[#FAF6F6]">
-                    <Image source={src} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
-                  </View>
+                    onPress={() => openPhotoModal(idx)}
+                    style={{
+                      width: slideWidth,
+                      height: galleryHeight,
+                      backgroundColor: '#FAF6F6',
+                    }}>
+                    <Image
+                      source={src}
+                      style={{ width: slideWidth, height: galleryHeight }}
+                      resizeMode="cover"
+                    />
+                  </Pressable>
                 ))}
               </ScrollView>
 
               {/* Counter Pill */}
-              <View className="absolute top-3 right-3 rounded-full bg-black/75 px-3 py-1">
-                <Text className="text-xs font-bold text-white">
+              <View
+                pointerEvents="none"
+                style={{
+                  position: 'absolute',
+                  top: 12,
+                  right: 12,
+                  borderRadius: 999,
+                  backgroundColor: 'rgba(0, 0, 0, 0.75)',
+                  paddingHorizontal: 12,
+                  paddingVertical: 4,
+                }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#FFFFFF' }}>
                   {safeActiveIndex + 1} / {gallerySources.length}
                 </Text>
               </View>
 
-              {/* Desktop / Web Prev & Next Arrows */}
+              {/* Tap-to-Zoom Hint Pill */}
+              <Pressable
+                onPress={() => openPhotoModal(safeActiveIndex)}
+                style={{
+                  position: 'absolute',
+                  right: 12,
+                  bottom: 12,
+                  borderRadius: 999,
+                  backgroundColor: 'rgba(0, 0, 0, 0.72)',
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                }}>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#FFFFFF' }}>
+                  🔍 Tap to Zoom
+                </Text>
+              </Pressable>
+
+              {/* Prev & Next Arrows */}
               {gallerySources.length > 1 && (
                 <>
                   {safeActiveIndex > 0 && (
                     <Pressable
                       onPress={() => scrollToPhoto(safeActiveIndex - 1, gallerySources.length)}
-                      className="absolute top-1/2 left-3 h-10 w-10 -translate-y-5 items-center justify-center rounded-full bg-white/90 shadow">
-                      <Text className="text-lg font-bold text-[#242424]">‹</Text>
+                      style={{
+                        position: 'absolute',
+                        top: galleryHeight / 2 - 20,
+                        left: 12,
+                        width: 40,
+                        height: 40,
+                        borderRadius: 20,
+                        backgroundColor: 'rgba(255, 255, 255, 0.92)',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}>
+                      <Text style={{ fontSize: 18, fontWeight: '700', color: '#242424' }}>‹</Text>
                     </Pressable>
                   )}
                   {safeActiveIndex < gallerySources.length - 1 && (
                     <Pressable
                       onPress={() => scrollToPhoto(safeActiveIndex + 1, gallerySources.length)}
-                      className="absolute top-1/2 right-3 h-10 w-10 -translate-y-5 items-center justify-center rounded-full bg-white/90 shadow">
-                      <Text className="text-lg font-bold text-[#242424]">›</Text>
+                      style={{
+                        position: 'absolute',
+                        top: galleryHeight / 2 - 20,
+                        right: 12,
+                        width: 40,
+                        height: 40,
+                        borderRadius: 20,
+                        backgroundColor: 'rgba(255, 255, 255, 0.92)',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}>
+                      <Text style={{ fontSize: 18, fontWeight: '700', color: '#242424' }}>›</Text>
                     </Pressable>
                   )}
                 </>
@@ -303,16 +471,33 @@ export default function ListingDetailScreen() {
 
             {/* Pagination Dots & Tappable Thumbnails */}
             {gallerySources.length > 1 && (
-              <View className="gap-2.5 border-t border-[#F0E6E6] bg-white px-4 py-3">
-                <View className="flex-row items-center justify-center gap-1.5">
+              <View
+                style={{
+                  gap: 10,
+                  borderTopWidth: 1,
+                  borderTopColor: '#F0E6E6',
+                  backgroundColor: '#FFFFFF',
+                  paddingHorizontal: 16,
+                  paddingVertical: 12,
+                }}>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
+                  }}>
                   {gallerySources.map((_, idx) => (
                     <Pressable
                       key={`dot-${idx}`}
                       onPress={() => scrollToPhoto(idx, gallerySources.length)}
                       hitSlop={6}
-                      className={`h-2 rounded-full ${
-                        idx === safeActiveIndex ? 'w-5 bg-[#A71930]' : 'w-2 bg-[#EADDDD]'
-                      }`}
+                      style={{
+                        height: 8,
+                        width: idx === safeActiveIndex ? 20 : 8,
+                        borderRadius: 4,
+                        backgroundColor: idx === safeActiveIndex ? '#A71930' : '#EADDDD',
+                      }}
                     />
                   ))}
                 </View>
@@ -327,10 +512,20 @@ export default function ListingDetailScreen() {
                       <Pressable
                         key={`thumb-${idx}`}
                         onPress={() => scrollToPhoto(idx, gallerySources.length)}
-                        className={`h-14 w-16 overflow-hidden rounded-xl border-2 bg-[#FAF6F6] ${
-                          active ? 'border-[#A71930]' : 'border-[#EADDDD]'
-                        }`}>
-                        <Image source={src} className="h-full w-full" resizeMode="cover" />
+                        style={{
+                          width: 64,
+                          height: 56,
+                          overflow: 'hidden',
+                          borderRadius: 10,
+                          borderWidth: 2,
+                          borderColor: active ? '#A71930' : '#EADDDD',
+                          backgroundColor: '#FAF6F6',
+                        }}>
+                        <Image
+                          source={src}
+                          style={{ width: 60, height: 52 }}
+                          resizeMode="cover"
+                        />
                       </Pressable>
                     );
                   })}
@@ -338,65 +533,127 @@ export default function ListingDetailScreen() {
               </View>
             )}
 
-            <View className="border-t border-[#F3D0D5] bg-[#FCEBED] px-4 py-2.5">
-              <Text className="text-xs font-bold uppercase tracking-wide text-[#A71930]">
+            <View
+              style={{
+                borderTopWidth: 1,
+                borderTopColor: '#F3D0D5',
+                backgroundColor: '#FCEBED',
+                paddingHorizontal: 16,
+                paddingVertical: 10,
+              }}>
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontWeight: '700',
+                  letterSpacing: 0.4,
+                  textTransform: 'uppercase',
+                  color: '#A71930',
+                }}>
                 ✓ Exact Location: Captured by GPS ({listing.latitude.toFixed(5)},{' '}
                 {listing.longitude.toFixed(5)})
               </Text>
             </View>
           </View>
 
-          <View className="gap-4 rounded-2xl border border-[#EADDDD] bg-white p-5 shadow-sm sm:p-6">
-            <View className="flex-row flex-wrap items-center gap-2">
-              <View className="rounded-full bg-[#FCEBED] px-3 py-1">
-                <Text className="text-xs font-semibold text-[#A71930]">
+          <View
+            style={{
+              gap: 16,
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: '#EADDDD',
+              backgroundColor: '#FFFFFF',
+              padding: isMobile ? 16 : 24,
+            }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+              <View
+                style={{
+                  borderRadius: 999,
+                  backgroundColor: '#FCEBED',
+                  paddingHorizontal: 12,
+                  paddingVertical: 4,
+                }}>
+                <Text style={{ fontSize: 12, fontWeight: '600', color: '#A71930' }}>
                   {formatCategoryLabel(listing.category)}
                 </Text>
               </View>
               <PriceSignalBadge signal={listing.priceSignal} />
             </View>
 
-            <Text className="text-xl font-bold text-[#242424] sm:text-2xl">{listing.title}</Text>
+            <Text
+              style={{
+                fontSize: isMobile ? 20 : 24,
+                fontWeight: '700',
+                color: '#242424',
+                flexShrink: 1,
+              }}>
+              {listing.title}
+            </Text>
 
-            <View className="gap-1.5 rounded-xl border border-[#F0E6E6] bg-[#FAF6F6] p-3.5">
-              <View className="flex-row items-center gap-2">
-                <View className="h-2.5 w-2.5 rounded-full bg-[#16A34A]" />
-                <Text className="flex-1 text-xs font-bold text-[#242424] sm:text-sm">
+            <View
+              style={{
+                gap: 6,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: '#F0E6E6',
+                backgroundColor: '#FAF6F6',
+                padding: 14,
+              }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <View
+                  style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: '#16A34A' }}
+                />
+                <Text style={{ flex: 1, flexShrink: 1, fontSize: 13, fontWeight: '700', color: '#242424' }}>
                   Exact Location:{' '}
-                  <Text className="text-[#A71930]">
+                  <Text style={{ color: '#A71930' }}>
                     Captured by GPS ({listing.latitude.toFixed(5)}, {listing.longitude.toFixed(5)})
                   </Text>
                 </Text>
               </View>
-              <View className="flex-row items-center gap-2">
-                <View className="h-2.5 w-2.5 rounded-full bg-[#A71930]" />
-                <Text className="flex-1 text-xs font-semibold text-[#5C5454] sm:text-sm">
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <View
+                  style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: '#A71930' }}
+                />
+                <Text style={{ flex: 1, flexShrink: 1, fontSize: 13, fontWeight: '600', color: '#5C5454' }}>
                   Secondary Address: {secondaryAddressText}
                 </Text>
               </View>
               {listing.estimatedWalkMinutes !== null && campusLabel && (
-                <Text className="mt-0.5 text-sm font-semibold text-[#A71930]">
+                <Text style={{ marginTop: 2, fontSize: 14, fontWeight: '600', color: '#A71930' }}>
                   ~{listing.estimatedWalkMinutes} min walk to {campusLabel}
                 </Text>
               )}
             </View>
 
-            <View className="border-t border-[#F0E6E6] pt-4">
-              <Text className="text-xs font-semibold uppercase tracking-wider text-[#5C5454]">
+            <View style={{ borderTopWidth: 1, borderTopColor: '#F0E6E6', paddingTop: 14 }}>
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontWeight: '600',
+                  letterSpacing: 0.6,
+                  textTransform: 'uppercase',
+                  color: '#5C5454',
+                }}>
                 Monthly Rent
               </Text>
-              <Text className="mt-0.5 text-2xl font-extrabold text-[#A71930]">
-                {formatPaisaToNpr(listing.rentPaisa)}
+              <Text style={{ marginTop: 4, fontSize: 24, fontWeight: '800', color: '#A71930' }}>
+                {formatPaisaToNpr(listing.rentPaisa)}/mo
               </Text>
             </View>
 
             {hasSpecs && (
-              <View className="gap-3 border-t border-[#F0E6E6] pt-4">
-                <Text className="text-xs font-bold uppercase tracking-wider text-[#A71930]">
+              <View style={{ gap: 12, borderTopWidth: 1, borderTopColor: '#F0E6E6', paddingTop: 14 }}>
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: '700',
+                    letterSpacing: 0.6,
+                    textTransform: 'uppercase',
+                    color: '#A71930',
+                  }}>
                   Room &amp; Facility Specifications
                 </Text>
 
-                <View className="flex-row flex-wrap gap-2.5">
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
                   <SpecItem
                     label={isHostel ? 'Seater' : 'Rooms'}
                     value={primaryRoomOrSeater}
@@ -410,16 +667,32 @@ export default function ListingDetailScreen() {
                 </View>
 
                 {details.amenities.length > 0 && (
-                  <View className="gap-1.5 pt-1">
-                    <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
+                  <View style={{ gap: 6, paddingTop: 4 }}>
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        fontWeight: '700',
+                        letterSpacing: 0.6,
+                        textTransform: 'uppercase',
+                        color: '#5C5454',
+                      }}>
                       Included Facilities
                     </Text>
-                    <View className="flex-row flex-wrap gap-2">
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                       {details.amenities.map((amenity) => (
                         <View
                           key={amenity}
-                          className="rounded-full border border-[#F3D0D5] bg-[#FCEBED] px-3 py-1">
-                          <Text className="text-xs font-semibold text-[#A71930]">✓ {amenity}</Text>
+                          style={{
+                            borderRadius: 999,
+                            borderWidth: 1,
+                            borderColor: '#F3D0D5',
+                            backgroundColor: '#FCEBED',
+                            paddingHorizontal: 12,
+                            paddingVertical: 5,
+                          }}>
+                          <Text style={{ fontSize: 12, fontWeight: '600', color: '#A71930' }}>
+                            ✓ {amenity}
+                          </Text>
                         </View>
                       ))}
                     </View>
@@ -427,11 +700,25 @@ export default function ListingDetailScreen() {
                 )}
 
                 {details.houseRules && (
-                  <View className="rounded-xl border border-[#EADDDD] bg-[#FAF6F6] p-3">
-                    <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
+                  <View
+                    style={{
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: '#EADDDD',
+                      backgroundColor: '#FAF6F6',
+                      padding: 12,
+                    }}>
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        fontWeight: '700',
+                        letterSpacing: 0.6,
+                        textTransform: 'uppercase',
+                        color: '#5C5454',
+                      }}>
                       House Rules &amp; Utility Notes
                     </Text>
-                    <Text className="mt-1 text-sm leading-5 text-[#242424]">
+                    <Text style={{ marginTop: 4, fontSize: 14, lineHeight: 20, color: '#242424' }}>
                       {details.houseRules}
                     </Text>
                   </View>
@@ -439,11 +726,18 @@ export default function ListingDetailScreen() {
               </View>
             )}
 
-            <View className="border-t border-[#F0E6E6] pt-4">
-              <Text className="text-xs font-semibold uppercase tracking-wider text-[#5C5454]">
+            <View style={{ borderTopWidth: 1, borderTopColor: '#F0E6E6', paddingTop: 14 }}>
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontWeight: '600',
+                  letterSpacing: 0.6,
+                  textTransform: 'uppercase',
+                  color: '#5C5454',
+                }}>
                 Description &amp; Amenities
               </Text>
-              <Text className="mt-1.5 text-sm leading-6 text-[#242424]">
+              <Text style={{ marginTop: 6, fontSize: 14, lineHeight: 22, color: '#242424' }}>
                 {listing.description || 'Verified direct owner listing on GharKhoj.'}
               </Text>
             </View>
@@ -451,41 +745,256 @@ export default function ListingDetailScreen() {
         </View>
       </ScrollView>
 
-      {/* Sticky Bottom Call Owner Bar (positioned above mobile bottom tab bar on web) */}
+      {/* Sticky Bottom Call Owner Bar */}
       <View
         style={{
+          position: Platform.OS === 'web' ? ('fixed' as never) : 'absolute',
+          left: 0,
+          right: 0,
           bottom: Platform.OS === 'web' && isMobile ? 62 : 0,
-          paddingBottom: Platform.OS === 'web' && isMobile ? 12 : Math.max(insets.bottom, 14),
+          zIndex: 20,
+          alignItems: 'center',
+          borderTopWidth: 1,
+          borderTopColor: '#EADDDD',
+          paddingHorizontal: 16,
+          paddingTop: 12,
+          paddingBottom: Platform.OS === 'web' ? (isMobile ? 12 : Math.max(insets.bottom, 14)) : 12,
           backgroundColor: 'rgba(255, 255, 255, 0.96)',
-        }}
-        className="fixed left-0 right-0 z-20 items-center border-t border-[#EADDDD] px-4 pt-3">
-        <View className="w-full max-w-3xl flex-row items-center justify-between gap-3">
-          <View className="min-w-0 flex-1">
-            <Text className="text-xs text-[#5C5454]">Owner Phone</Text>
-            <Text className="text-base font-bold text-[#242424]">{listing.maskedPhone}</Text>
-            {error && <Text className="text-xs font-medium text-[#D64550]">{error}</Text>}
+        }}>
+        <View
+          style={{
+            width: '100%',
+            maxWidth: 768,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+          }}>
+          <View style={{ minWidth: 0, flex: 1, flexShrink: 1 }}>
+            <Text style={{ fontSize: 12, color: '#5C5454' }}>Owner Phone</Text>
+            <Text style={{ fontSize: 16, fontWeight: '700', color: '#242424' }}>
+              {listing.maskedPhone}
+            </Text>
+            {error && <Text style={{ fontSize: 12, fontWeight: '500', color: '#D64550' }}>{error}</Text>}
           </View>
 
-          <View className="flex-row items-center gap-2">
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Pressable
               onPress={handleShowOnMap}
-              className="min-h-[44px] flex-row items-center justify-center gap-1 rounded-xl border border-[#A71930] bg-[#FCEBED] px-3.5 py-3">
+              style={{
+                minHeight: 44,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 4,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: '#A71930',
+                backgroundColor: '#FCEBED',
+                paddingHorizontal: 14,
+                paddingVertical: 10,
+              }}>
               <MapPinIcon />
-              <Text className="text-xs font-bold text-[#A71930]">Map</Text>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#A71930' }}>Map</Text>
             </Pressable>
             <Pressable
               disabled={calling}
               onPress={() => void handleCallOwner()}
-              className={`min-h-[44px] items-center justify-center rounded-xl px-5 py-3 ${
-                calling ? 'bg-[#881326]' : 'bg-[#A71930]'
-              }`}>
-              <Text className="text-sm font-bold text-white">
+              style={{
+                minHeight: 44,
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderRadius: 12,
+                backgroundColor: calling ? '#881326' : '#A71930',
+                paddingHorizontal: 18,
+                paddingVertical: 10,
+              }}>
+              <Text style={{ fontSize: 14, fontWeight: '700', color: '#FFFFFF' }}>
                 {calling ? 'Dialing...' : token ? 'Call Owner' : 'Verify to Call'}
               </Text>
             </Pressable>
           </View>
         </View>
       </View>
+
+      {/* Full-Screen Dark Pinch & Button Photo Zoom Modal */}
+      <Modal
+        visible={zoomModalOpen}
+        transparent={false}
+        animationType="fade"
+        onRequestClose={() => setZoomModalOpen(false)}>
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: '#0B0B0C',
+            paddingTop: insets.top,
+            paddingBottom: insets.bottom,
+          }}>
+          {/* Top Bar Controls */}
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              paddingHorizontal: 16,
+              paddingVertical: 12,
+              borderBottomWidth: 1,
+              borderBottomColor: 'rgba(255, 255, 255, 0.12)',
+            }}>
+            <Text style={{ fontSize: 14, fontWeight: '700', color: '#FFFFFF' }}>
+              {safeModalIndex + 1} / {gallerySources.length} · {Math.round(zoomScale * 100)}%
+            </Text>
+
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Pressable
+                accessibilityLabel="Zoom out photo"
+                onPress={() => adjustZoom(-0.5)}
+                style={{
+                  minWidth: 44,
+                  minHeight: 44,
+                  borderRadius: 10,
+                  borderWidth: 1,
+                  borderColor: 'rgba(255, 255, 255, 0.25)',
+                  backgroundColor: 'rgba(255, 255, 255, 0.12)',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}>
+                <Text style={{ fontSize: 20, fontWeight: '700', color: '#FFFFFF' }}>−</Text>
+              </Pressable>
+
+              <Pressable
+                accessibilityLabel="Zoom in photo"
+                onPress={() => adjustZoom(0.5)}
+                style={{
+                  minWidth: 44,
+                  minHeight: 44,
+                  borderRadius: 10,
+                  borderWidth: 1,
+                  borderColor: 'rgba(255, 255, 255, 0.25)',
+                  backgroundColor: 'rgba(255, 255, 255, 0.12)',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}>
+                <Text style={{ fontSize: 20, fontWeight: '700', color: '#FFFFFF' }}>+</Text>
+              </Pressable>
+
+              <Pressable
+                accessibilityLabel="Close photo viewer"
+                onPress={() => {
+                  setZoomModalOpen(false);
+                  setZoomScale(1);
+                }}
+                style={{
+                  minHeight: 44,
+                  borderRadius: 10,
+                  backgroundColor: '#A71930',
+                  paddingHorizontal: 14,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: '#FFFFFF' }}>Close</Text>
+              </Pressable>
+            </View>
+          </View>
+
+          {/* Zoomable & Pannable Image Viewport */}
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={{
+              flexGrow: 1,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+            maximumZoomScale={4}
+            minimumZoomScale={1}
+            centerContent
+            showsVerticalScrollIndicator={false}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{
+                flexGrow: 1,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}>
+              <Image
+                source={gallerySources[safeModalIndex]}
+                style={{
+                  width: width * zoomScale,
+                  height: Math.round(Math.min(height * 0.72, width * 0.9) * zoomScale),
+                }}
+                resizeMode="contain"
+              />
+            </ScrollView>
+          </ScrollView>
+
+          {/* Multi-photo Slide Controls */}
+          {gallerySources.length > 1 && (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 12,
+                paddingHorizontal: 16,
+                paddingVertical: 12,
+                borderTopWidth: 1,
+                borderTopColor: 'rgba(255, 255, 255, 0.12)',
+              }}>
+              <Pressable
+                disabled={safeModalIndex <= 0}
+                onPress={() => {
+                  setZoomScale(1);
+                  setModalPhotoIndex((prev) => Math.max(0, prev - 1));
+                }}
+                style={{
+                  minHeight: 44,
+                  borderRadius: 10,
+                  paddingHorizontal: 16,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor:
+                    safeModalIndex <= 0 ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.18)',
+                }}>
+                <Text
+                  style={{
+                    fontSize: 13,
+                    fontWeight: '600',
+                    color: safeModalIndex <= 0 ? '#8E8484' : '#FFFFFF',
+                  }}>
+                  ‹ Previous
+                </Text>
+              </Pressable>
+              <Pressable
+                disabled={safeModalIndex >= gallerySources.length - 1}
+                onPress={() => {
+                  setZoomScale(1);
+                  setModalPhotoIndex((prev) => Math.min(gallerySources.length - 1, prev + 1));
+                }}
+                style={{
+                  minHeight: 44,
+                  borderRadius: 10,
+                  paddingHorizontal: 16,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor:
+                    safeModalIndex >= gallerySources.length - 1
+                      ? 'rgba(255,255,255,0.08)'
+                      : 'rgba(255,255,255,0.18)',
+                }}>
+                <Text
+                  style={{
+                    fontSize: 13,
+                    fontWeight: '600',
+                    color: safeModalIndex >= gallerySources.length - 1 ? '#8E8484' : '#FFFFFF',
+                  }}>
+                  Next ›
+                </Text>
+              </Pressable>
+            </View>
+          )}
+        </View>
+      </Modal>
     </View>
   );
 }

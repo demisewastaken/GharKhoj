@@ -5,8 +5,8 @@ import { CameraCapture } from '@/components/camera-capture';
 
 function ShieldPhoneBadge() {
   return (
-    <View className="items-center justify-center py-2">
-      <View className="relative items-center justify-center">
+    <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: 8 }}>
+      <View style={{ position: 'relative', alignItems: 'center', justifyContent: 'center' }}>
         <View
           style={{
             width: 112,
@@ -63,16 +63,25 @@ export default function CaptureScreen() {
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
 
-  const webTopPad = Platform.OS === 'web' ? (isMobile ? 'pt-20' : 'pt-28') : 'pt-6';
-  const webBottomPad = Platform.OS === 'web' && isMobile ? 'pb-28' : 'pb-12';
-
   return (
     <View
-      className="relative flex-1 bg-[#FAF6F6]"
-      style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
+      style={{
+        position: 'relative',
+        flex: 1,
+        backgroundColor: '#FAF6F6',
+        paddingTop: Platform.OS === 'web' ? insets.top : 0,
+      }}>
       <View
         pointerEvents="none"
-        className="absolute right-0 bottom-0 h-44 w-72 overflow-hidden opacity-75">
+        style={{
+          position: 'absolute',
+          right: 0,
+          bottom: 0,
+          width: 288,
+          height: 176,
+          overflow: 'hidden',
+          opacity: 0.75,
+        }}>
         <View
           style={{
             position: 'absolute',
@@ -100,15 +109,44 @@ export default function CaptureScreen() {
       </View>
 
       <ScrollView
-        className="flex-1"
-        contentContainerClassName={`items-center px-3.5 sm:px-4 ${webTopPad} ${webBottomPad}`}>
-        <View className="w-full max-w-xl gap-5 rounded-2xl border border-[#EADDDD] bg-white p-5 shadow-sm sm:p-8">
-          <View className="items-center gap-2">
+        style={{ flex: 1 }}
+        contentContainerStyle={{
+          alignItems: 'center',
+          paddingHorizontal: 14,
+          paddingTop: Platform.OS === 'web' ? (isMobile ? 80 : 112) : 16,
+          paddingBottom: 110,
+        }}>
+        <View
+          style={{
+            width: '100%',
+            maxWidth: 576,
+            gap: 20,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: '#EADDDD',
+            backgroundColor: '#FFFFFF',
+            padding: isMobile ? 18 : 28,
+          }}>
+          <View style={{ alignItems: 'center', gap: 8 }}>
             <ShieldPhoneBadge />
-            <Text className="mt-1 text-center text-xl font-extrabold tracking-tight text-[#242424] sm:text-2xl">
+            <Text
+              style={{
+                marginTop: 4,
+                textAlign: 'center',
+                fontSize: isMobile ? 20 : 24,
+                fontWeight: '800',
+                color: '#242424',
+              }}>
               Post Verified Room or Hostel
             </Text>
-            <Text className="max-w-md text-center text-sm leading-5 text-[#5C5454]">
+            <Text
+              style={{
+                maxWidth: 448,
+                textAlign: 'center',
+                fontSize: 14,
+                lineHeight: 20,
+                color: '#5C5454',
+              }}>
               Capture live with expo-camera &lt;CameraView&gt;, GPS coordinates lock automatically
               at shutter time.
             </Text>

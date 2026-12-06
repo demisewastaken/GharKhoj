@@ -49,19 +49,35 @@ function SelectorPillGroup({
   onSelect: (value: string) => void;
 }) {
   return (
-    <View className="gap-2">
-      <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">{label}</Text>
-      <View className="flex-row flex-wrap gap-2">
+    <View style={{ gap: 8 }}>
+      <Text
+        style={{
+          fontSize: 11,
+          fontWeight: '700',
+          letterSpacing: 0.6,
+          textTransform: 'uppercase',
+          color: '#5C5454',
+        }}>
+        {label}
+      </Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {options.map((opt) => {
           const active = selected === opt;
           return (
             <Pressable
               key={opt}
               onPress={() => onSelect(opt)}
-              className={`min-h-[44px] justify-center rounded-full border px-3.5 py-2 ${
-                active ? 'border-[#A71930] bg-[#A71930]' : 'border-[#EADDDD] bg-white'
-              }`}>
-              <Text className={`text-xs font-semibold ${active ? 'text-white' : 'text-[#242424]'}`}>
+              style={{
+                minHeight: 44,
+                justifyContent: 'center',
+                borderRadius: 999,
+                borderWidth: 1,
+                borderColor: active ? '#A71930' : '#EADDDD',
+                backgroundColor: active ? '#A71930' : '#FFFFFF',
+                paddingHorizontal: 14,
+                paddingVertical: 8,
+              }}>
+              <Text style={{ fontSize: 12, fontWeight: '600', color: active ? '#FFFFFF' : '#242424' }}>
                 {opt}
               </Text>
             </Pressable>
@@ -334,8 +350,21 @@ export function CameraCapture() {
 
   if (!token || !user) {
     return (
-      <View className="items-center gap-5 pt-1">
-        <View className="w-full flex-row items-center justify-center gap-3 rounded-xl border border-[#F3D0D5] bg-[#FCEBED] px-4 py-3.5">
+      <View style={{ alignItems: 'center', gap: 20, paddingTop: 4 }}>
+        <View
+          style={{
+            width: '100%',
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 12,
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: '#F3D0D5',
+            backgroundColor: '#FCEBED',
+            paddingHorizontal: 16,
+            paddingVertical: 14,
+          }}>
           <View
             style={{
               width: 22,
@@ -356,16 +385,37 @@ export function CameraCapture() {
               }}
             />
           </View>
-          <Text className="flex-1 text-center text-sm leading-5 text-[#242424]">
-            Verify your <Text className="font-semibold">phone number</Text> via{' '}
-            <Text className="font-semibold">WhatsApp OTP</Text> before posting a room or hostel.
+          <Text
+            style={{
+              flex: 1,
+              flexShrink: 1,
+              textAlign: 'center',
+              fontSize: 14,
+              lineHeight: 20,
+              color: '#242424',
+            }}>
+            Verify your <Text style={{ fontWeight: '600' }}>phone number</Text> via{' '}
+            <Text style={{ fontWeight: '600' }}>WhatsApp OTP</Text> before posting a room or
+            hostel.
           </Text>
         </View>
 
         <Pressable
           onPress={() => router.push('/login')}
-          className="min-h-[44px] w-full max-w-xs items-center justify-center rounded-xl bg-[#A71930] px-6 py-3 shadow-sm">
-          <Text className="text-sm font-bold text-white">Verify Phone Number</Text>
+          style={{
+            minHeight: 44,
+            width: '100%',
+            maxWidth: 320,
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderRadius: 12,
+            backgroundColor: '#A71930',
+            paddingHorizontal: 24,
+            paddingVertical: 12,
+          }}>
+          <Text style={{ fontSize: 14, fontWeight: '700', color: '#FFFFFF' }}>
+            Verify Phone Number
+          </Text>
         </Pressable>
       </View>
     );
@@ -373,23 +423,60 @@ export function CameraCapture() {
 
   if (!permission) {
     return (
-      <View className="items-center justify-center rounded-xl border border-[#EADDDD] bg-[#FAF6F6] p-6">
-        <Text className="text-sm font-medium text-[#5C5454]">Checking camera permissions...</Text>
+      <View
+        style={{
+          alignItems: 'center',
+          justifyContent: 'center',
+          borderRadius: 12,
+          borderWidth: 1,
+          borderColor: '#EADDDD',
+          backgroundColor: '#FAF6F6',
+          padding: 24,
+        }}>
+        <Text style={{ fontSize: 14, fontWeight: '500', color: '#5C5454' }}>
+          Checking camera permissions...
+        </Text>
       </View>
     );
   }
 
   if (!permission.granted) {
     return (
-      <View className="items-center justify-center gap-4 rounded-xl border border-[#F3D0D5] bg-[#FCEBED] p-6">
-        <Text className="text-center text-sm font-medium leading-5 text-[#242424]">
-          GharKhoj requires live camera access to verify room photos. Gallery uploads are
-          disabled.
+      <View
+        style={{
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 16,
+          borderRadius: 12,
+          borderWidth: 1,
+          borderColor: '#F3D0D5',
+          backgroundColor: '#FCEBED',
+          padding: 24,
+        }}>
+        <Text
+          style={{
+            textAlign: 'center',
+            fontSize: 14,
+            fontWeight: '500',
+            lineHeight: 20,
+            color: '#242424',
+          }}>
+          GharKhoj requires live camera access to verify room photos. Gallery uploads are disabled.
         </Text>
         <Pressable
           onPress={() => void requestPermission()}
-          className="min-h-[44px] items-center justify-center rounded-xl bg-[#A71930] px-6 py-3">
-          <Text className="text-sm font-semibold text-white">Grant Camera Permission</Text>
+          style={{
+            minHeight: 44,
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderRadius: 12,
+            backgroundColor: '#A71930',
+            paddingHorizontal: 24,
+            paddingVertical: 12,
+          }}>
+          <Text style={{ fontSize: 14, fontWeight: '600', color: '#FFFFFF' }}>
+            Grant Camera Permission
+          </Text>
         </Pressable>
       </View>
     );
@@ -511,31 +598,55 @@ export function CameraCapture() {
   }
 
   const thumbnailStrip = capturedPhotos.length > 0 && (
-    <View className="gap-2">
-      <View className="flex-row items-center justify-between">
-        <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
+    <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Text
+          style={{
+            fontSize: 11,
+            fontWeight: '700',
+            letterSpacing: 0.5,
+            textTransform: 'uppercase',
+            color: '#5C5454',
+            flexShrink: 1,
+          }}>
           Captured Shots ({capturedPhotos.length}/{MAX_PHOTOS}) · Tap any photo to set Cover
         </Text>
       </View>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 10, paddingVertical: 2 }}>
+        contentContainerStyle={{ gap: 10, paddingVertical: 4, paddingRight: 6 }}>
         {capturedPhotos.map((shot, idx) => {
           const isCover = idx === 0;
           return (
-            <View key={shot.id} className="relative">
+            <View key={shot.id} style={{ position: 'relative' }}>
               <Pressable
                 onPress={() => handlePromoteToCover(shot.id)}
-                className={`h-20 w-24 overflow-hidden rounded-xl border-2 bg-[#FAF6F6] ${
-                  isCover ? 'border-[#A71930]' : 'border-[#EADDDD]'
-                }`}>
-                <Image source={{ uri: shot.uri }} className="h-full w-full" resizeMode="cover" />
+                style={{
+                  width: 96,
+                  height: 80,
+                  overflow: 'hidden',
+                  borderRadius: 12,
+                  borderWidth: 2,
+                  borderColor: isCover ? '#A71930' : '#EADDDD',
+                  backgroundColor: '#FAF6F6',
+                }}>
+                <Image
+                  source={{ uri: shot.uri }}
+                  style={{ width: 92, height: 76 }}
+                  resizeMode="cover"
+                />
                 <View
-                  className={`absolute bottom-1 left-1 rounded-md px-1.5 py-0.5 ${
-                    isCover ? 'bg-[#A71930]' : 'bg-black/65'
-                  }`}>
-                  <Text className="text-[10px] font-bold text-white">
+                  style={{
+                    position: 'absolute',
+                    bottom: 4,
+                    left: 4,
+                    borderRadius: 6,
+                    paddingHorizontal: 6,
+                    paddingVertical: 2,
+                    backgroundColor: isCover ? '#A71930' : 'rgba(0,0,0,0.65)',
+                  }}>
+                  <Text style={{ fontSize: 10, fontWeight: '700', color: '#FFFFFF' }}>
                     {isCover ? 'Cover' : `#${idx + 1}`}
                   </Text>
                 </View>
@@ -543,8 +654,20 @@ export function CameraCapture() {
               <Pressable
                 onPress={() => handleRemovePhoto(shot.id)}
                 hitSlop={6}
-                className="absolute -top-1.5 -right-1.5 h-6 w-6 items-center justify-center rounded-full border border-white bg-[#242424]">
-                <Text className="text-xs font-bold leading-none text-white">×</Text>
+                style={{
+                  position: 'absolute',
+                  top: -6,
+                  right: -6,
+                  width: 24,
+                  height: 24,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: '#FFFFFF',
+                  backgroundColor: '#242424',
+                }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#FFFFFF' }}>×</Text>
               </Pressable>
             </View>
           );
@@ -561,49 +684,110 @@ export function CameraCapture() {
     const coverPhoto = capturedPhotos[0]!;
 
     return (
-      <View className="gap-5">
-        <View className="overflow-hidden rounded-2xl border border-[#EADDDD] bg-white">
-          <View className="relative">
+      <View style={{ gap: 20 }}>
+        <View
+          style={{
+            overflow: 'hidden',
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: '#EADDDD',
+            backgroundColor: '#FFFFFF',
+          }}>
+          <View style={{ position: 'relative' }}>
             <Image
               source={{ uri: coverPhoto.uri }}
-              className="h-64 w-full bg-[#FAF6F6]"
+              style={{ width: '100%', height: 240, backgroundColor: '#FAF6F6' }}
               resizeMode="cover"
             />
-            <View className="absolute top-3 right-3 rounded-full bg-black/75 px-3 py-1">
-              <Text className="text-xs font-bold text-white">
+            <View
+              style={{
+                position: 'absolute',
+                top: 12,
+                right: 12,
+                borderRadius: 999,
+                backgroundColor: 'rgba(0,0,0,0.75)',
+                paddingHorizontal: 12,
+                paddingVertical: 4,
+              }}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#FFFFFF' }}>
                 Photos: {capturedPhotos.length} / {MAX_PHOTOS}
               </Text>
             </View>
           </View>
-          <View className="flex-row flex-wrap items-center justify-between gap-2 border-t border-[#F3D0D5] bg-[#FCEBED] px-4 py-3">
-            <View className="min-w-0 flex-1 gap-0.5">
-              <Text className="text-xs font-bold uppercase tracking-wide text-[#A71930]">
+          <View
+            style={{
+              flexDirection: 'row',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              borderTopWidth: 1,
+              borderTopColor: '#F3D0D5',
+              backgroundColor: '#FCEBED',
+              paddingHorizontal: 16,
+              paddingVertical: 12,
+            }}>
+            <View style={{ minWidth: 0, flex: 1, flexShrink: 1, gap: 2 }}>
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontWeight: '700',
+                  letterSpacing: 0.4,
+                  textTransform: 'uppercase',
+                  color: '#A71930',
+                }}>
                 Exact Location: Captured by GPS
               </Text>
-              <Text className="text-xs font-medium text-[#242424]">
+              <Text style={{ fontSize: 12, fontWeight: '500', color: '#242424' }}>
                 {lockedCoords.latitude.toFixed(5)}, {lockedCoords.longitude.toFixed(5)} · Live
                 Camera
               </Text>
             </View>
             <Pressable
               onPress={() => setShowForm(false)}
-              className="min-h-[44px] justify-center rounded-xl border border-[#A71930] bg-white px-3.5 py-2">
-              <Text className="text-xs font-bold text-[#A71930]">
+              style={{
+                minHeight: 44,
+                justifyContent: 'center',
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: '#A71930',
+                backgroundColor: '#FFFFFF',
+                paddingHorizontal: 14,
+                paddingVertical: 8,
+              }}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#A71930' }}>
                 {capturedPhotos.length < MAX_PHOTOS
                   ? `+ Add More Photos (${capturedPhotos.length}/${MAX_PHOTOS})`
                   : `Manage Photos (${MAX_PHOTOS}/${MAX_PHOTOS})`}
               </Text>
             </Pressable>
           </View>
-          <View className="border-t border-[#F0E6E6] px-4 py-3">{thumbnailStrip}</View>
+          <View style={{ borderTopWidth: 1, borderTopColor: '#F0E6E6', paddingHorizontal: 16, paddingVertical: 12 }}>
+            {thumbnailStrip}
+          </View>
         </View>
 
-        <View className="gap-4 rounded-2xl border border-[#EADDDD] bg-[#FAF6F6] p-4 sm:p-5">
-          <View className="gap-2">
-            <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
+        <View
+          style={{
+            gap: 16,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: '#EADDDD',
+            backgroundColor: '#FAF6F6',
+            padding: 16,
+          }}>
+          <View style={{ gap: 8 }}>
+            <Text
+              style={{
+                fontSize: 11,
+                fontWeight: '700',
+                letterSpacing: 0.6,
+                textTransform: 'uppercase',
+                color: '#5C5454',
+              }}>
               Category
             </Text>
-            <View className="flex-row gap-3">
+            <View style={{ flexDirection: 'row', gap: 12 }}>
               {(
                 [
                   { id: 'room_flat', label: 'Room / Flat' },
@@ -613,15 +797,23 @@ export function CameraCapture() {
                 <Pressable
                   key={option.id}
                   onPress={() => handleCategorySwitch(option.id)}
-                  className={`min-h-[44px] flex-1 items-center justify-center rounded-xl border py-2.5 ${
-                    category === option.id
-                      ? 'border-[#A71930] bg-[#A71930]'
-                      : 'border-[#EADDDD] bg-white'
-                  }`}>
+                  style={{
+                    minHeight: 44,
+                    flex: 1,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: category === option.id ? '#A71930' : '#EADDDD',
+                    backgroundColor: category === option.id ? '#A71930' : '#FFFFFF',
+                    paddingVertical: 10,
+                  }}>
                   <Text
-                    className={`text-sm font-semibold ${
-                      category === option.id ? 'text-white' : 'text-[#242424]'
-                    }`}>
+                    style={{
+                      fontSize: 14,
+                      fontWeight: '600',
+                      color: category === option.id ? '#FFFFFF' : '#242424',
+                    }}>
                     {option.label}
                   </Text>
                 </Pressable>
@@ -629,8 +821,15 @@ export function CameraCapture() {
             </View>
           </View>
 
-          <View className="gap-1.5">
-            <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
+          <View style={{ gap: 6 }}>
+            <Text
+              style={{
+                fontSize: 11,
+                fontWeight: '700',
+                letterSpacing: 0.6,
+                textTransform: 'uppercase',
+                color: '#5C5454',
+              }}>
               Title
             </Text>
             <TextInput
@@ -642,29 +841,52 @@ export function CameraCapture() {
                   : 'e.g., Sunny Single Room with Attached Bathroom'
               }
               placeholderTextColor="#8E8484"
-              style={{ fontSize: 16 }}
-              className="min-h-[44px] rounded-xl border border-[#EADDDD] bg-white px-3.5 py-2.5 text-[#242424]"
+              style={{
+                fontSize: 16,
+                minHeight: 44,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: '#EADDDD',
+                backgroundColor: '#FFFFFF',
+                paddingHorizontal: 14,
+                paddingVertical: 10,
+                color: '#242424',
+              }}
             />
           </View>
 
-          <View className="gap-2">
-            <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
+          <View style={{ gap: 8 }}>
+            <Text
+              style={{
+                fontSize: 11,
+                fontWeight: '700',
+                letterSpacing: 0.6,
+                textTransform: 'uppercase',
+                color: '#5C5454',
+              }}>
               Municipality (Editable Address)
             </Text>
-            <View className="flex-row flex-wrap gap-2">
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {MUNICIPALITIES.map((city) => (
                 <Pressable
                   key={city}
                   onPress={() => setMunicipality(city)}
-                  className={`min-h-[44px] justify-center rounded-full border px-4 py-2 ${
-                    municipality === city
-                      ? 'border-[#A71930] bg-[#A71930]'
-                      : 'border-[#EADDDD] bg-white'
-                  }`}>
+                  style={{
+                    minHeight: 44,
+                    justifyContent: 'center',
+                    borderRadius: 999,
+                    borderWidth: 1,
+                    borderColor: municipality === city ? '#A71930' : '#EADDDD',
+                    backgroundColor: municipality === city ? '#A71930' : '#FFFFFF',
+                    paddingHorizontal: 16,
+                    paddingVertical: 8,
+                  }}>
                   <Text
-                    className={`text-xs font-semibold ${
-                      municipality === city ? 'text-white' : 'text-[#242424]'
-                    }`}>
+                    style={{
+                      fontSize: 12,
+                      fontWeight: '600',
+                      color: municipality === city ? '#FFFFFF' : '#242424',
+                    }}>
                     {city}
                   </Text>
                 </Pressable>
@@ -672,8 +894,15 @@ export function CameraCapture() {
             </View>
           </View>
 
-          <View className="gap-1.5">
-            <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
+          <View style={{ gap: 6 }}>
+            <Text
+              style={{
+                fontSize: 11,
+                fontWeight: '700',
+                letterSpacing: 0.6,
+                textTransform: 'uppercase',
+                color: '#5C5454',
+              }}>
               Secondary Address / Landmark (Optional)
             </Text>
             <TextInput
@@ -681,13 +910,29 @@ export function CameraCapture() {
               onChangeText={setSecondaryAddress}
               placeholder="e.g., Near Pulchowk Campus Gate, Ward 3, House #12"
               placeholderTextColor="#8E8484"
-              style={{ fontSize: 16 }}
-              className="min-h-[44px] rounded-xl border border-[#EADDDD] bg-white px-3.5 py-2.5 text-[#242424]"
+              style={{
+                fontSize: 16,
+                minHeight: 44,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: '#EADDDD',
+                backgroundColor: '#FFFFFF',
+                paddingHorizontal: 14,
+                paddingVertical: 10,
+                color: '#242424',
+              }}
             />
           </View>
 
-          <View className="gap-1.5">
-            <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
+          <View style={{ gap: 6 }}>
+            <Text
+              style={{
+                fontSize: 11,
+                fontWeight: '700',
+                letterSpacing: 0.6,
+                textTransform: 'uppercase',
+                color: '#5C5454',
+              }}>
               Monthly Rent (NPR)
             </Text>
             <TextInput
@@ -696,14 +941,38 @@ export function CameraCapture() {
               keyboardType="numeric"
               placeholder="e.g., 8500"
               placeholderTextColor="#8E8484"
-              style={{ fontSize: 16 }}
-              className="min-h-[44px] rounded-xl border border-[#EADDDD] bg-white px-3.5 py-2.5 text-[#242424]"
+              style={{
+                fontSize: 16,
+                minHeight: 44,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: '#EADDDD',
+                backgroundColor: '#FFFFFF',
+                paddingHorizontal: 14,
+                paddingVertical: 10,
+                color: '#242424',
+              }}
             />
           </View>
 
           {/* Nepal-Specific Property Specifications */}
-          <View className="gap-4 rounded-xl border border-[#EADDDD] bg-white p-4">
-            <Text className="text-xs font-extrabold uppercase tracking-wider text-[#A71930]">
+          <View
+            style={{
+              gap: 16,
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: '#EADDDD',
+              backgroundColor: '#FFFFFF',
+              padding: 16,
+            }}>
+            <Text
+              style={{
+                fontSize: 12,
+                fontWeight: '800',
+                letterSpacing: 0.6,
+                textTransform: 'uppercase',
+                color: '#A71930',
+              }}>
               {isHostel ? 'Hostel Specifications' : 'Room & Flat Specifications'}
             </Text>
 
@@ -735,24 +1004,40 @@ export function CameraCapture() {
               onSelect={setFloorOrMeals}
             />
 
-            <View className="gap-2">
-              <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
+            <View style={{ gap: 8 }}>
+              <Text
+                style={{
+                  fontSize: 11,
+                  fontWeight: '700',
+                  letterSpacing: 0.6,
+                  textTransform: 'uppercase',
+                  color: '#5C5454',
+                }}>
                 Facilities &amp; Essentials (Multi-Select)
               </Text>
-              <View className="flex-row flex-wrap gap-2">
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {amenityOptions.map((item) => {
                   const active = amenities.includes(item);
                   return (
                     <Pressable
                       key={item}
                       onPress={() => toggleAmenity(item)}
-                      className={`min-h-[44px] justify-center rounded-full border px-3.5 py-2 ${
-                        active ? 'border-[#A71930] bg-[#A71930]' : 'border-[#EADDDD] bg-white'
-                      }`}>
+                      style={{
+                        minHeight: 44,
+                        justifyContent: 'center',
+                        borderRadius: 999,
+                        borderWidth: 1,
+                        borderColor: active ? '#A71930' : '#EADDDD',
+                        backgroundColor: active ? '#A71930' : '#FFFFFF',
+                        paddingHorizontal: 14,
+                        paddingVertical: 8,
+                      }}>
                       <Text
-                        className={`text-xs font-semibold ${
-                          active ? 'text-white' : 'text-[#242424]'
-                        }`}>
+                        style={{
+                          fontSize: 12,
+                          fontWeight: '600',
+                          color: active ? '#FFFFFF' : '#242424',
+                        }}>
                         {active ? `✓ ${item}` : item}
                       </Text>
                     </Pressable>
@@ -762,8 +1047,15 @@ export function CameraCapture() {
             </View>
           </View>
 
-          <View className="gap-1.5">
-            <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
+          <View style={{ gap: 6 }}>
+            <Text
+              style={{
+                fontSize: 11,
+                fontWeight: '700',
+                letterSpacing: 0.6,
+                textTransform: 'uppercase',
+                color: '#5C5454',
+              }}>
               Short Description
             </Text>
             <TextInput
@@ -773,13 +1065,30 @@ export function CameraCapture() {
               numberOfLines={3}
               placeholder="e.g., Bright room with terrace access, quiet study neighborhood"
               placeholderTextColor="#8E8484"
-              style={{ fontSize: 16 }}
-              className="min-h-24 rounded-xl border border-[#EADDDD] bg-white px-3.5 py-2.5 text-[#242424]"
+              style={{
+                fontSize: 16,
+                minHeight: 96,
+                textAlignVertical: 'top',
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: '#EADDDD',
+                backgroundColor: '#FFFFFF',
+                paddingHorizontal: 14,
+                paddingVertical: 10,
+                color: '#242424',
+              }}
             />
           </View>
 
-          <View className="gap-1.5">
-            <Text className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
+          <View style={{ gap: 6 }}>
+            <Text
+              style={{
+                fontSize: 11,
+                fontWeight: '700',
+                letterSpacing: 0.6,
+                textTransform: 'uppercase',
+                color: '#5C5454',
+              }}>
               Additional Notes / House Rules (Optional)
             </Text>
             <TextInput
@@ -789,20 +1098,37 @@ export function CameraCapture() {
               numberOfLines={2}
               placeholder="e.g., Gate closes at 10 PM, electricity by sub-meter, 1 month deposit"
               placeholderTextColor="#8E8484"
-              style={{ fontSize: 16 }}
-              className="min-h-20 rounded-xl border border-[#EADDDD] bg-white px-3.5 py-2.5 text-[#242424]"
+              style={{
+                fontSize: 16,
+                minHeight: 80,
+                textAlignVertical: 'top',
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: '#EADDDD',
+                backgroundColor: '#FFFFFF',
+                paddingHorizontal: 14,
+                paddingVertical: 10,
+                color: '#242424',
+              }}
             />
           </View>
 
-          {submitError && <Text className="text-sm font-medium text-[#D64550]">{submitError}</Text>}
+          {submitError && (
+            <Text style={{ fontSize: 14, fontWeight: '500', color: '#D64550' }}>{submitError}</Text>
+          )}
 
           <Pressable
             disabled={isSubmitting}
             onPress={() => void handlePublish()}
-            className={`min-h-[44px] items-center justify-center rounded-xl py-3.5 ${
-              isSubmitting ? 'bg-[#881326]' : 'bg-[#A71930]'
-            }`}>
-            <Text className="text-sm font-bold text-white">
+            style={{
+              minHeight: 44,
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: 12,
+              backgroundColor: isSubmitting ? '#881326' : '#A71930',
+              paddingVertical: 14,
+            }}>
+            <Text style={{ fontSize: 14, fontWeight: '700', color: '#FFFFFF' }}>
               {isSubmitting
                 ? 'Publishing...'
                 : `Publish Verified Listing (${capturedPhotos.length} Photo${
@@ -818,9 +1144,19 @@ export function CameraCapture() {
   const isMaxReached = capturedPhotos.length >= MAX_PHOTOS;
 
   return (
-    <View className="gap-3.5">
+    <View style={{ gap: 14 }}>
       {/* Live Camera Viewfinder with Photo Counter Badge */}
-      <View className="relative h-80 overflow-hidden rounded-2xl border border-[#EADDDD] bg-black sm:h-96">
+      <View
+        style={{
+          position: 'relative',
+          width: '100%',
+          height: 340,
+          overflow: 'hidden',
+          borderRadius: 16,
+          borderWidth: 1,
+          borderColor: '#EADDDD',
+          backgroundColor: '#000000',
+        }}>
         <CameraView
           key={`camera-${facing}`}
           ref={cameraRef}
@@ -828,41 +1164,80 @@ export function CameraCapture() {
           facing={facing}
           onMountError={handleCameraMountError}
         />
-        <View className="absolute top-3 right-3 rounded-full bg-black/75 px-3 py-1">
-          <Text className="text-xs font-bold text-white">
+        <View
+          style={{
+            position: 'absolute',
+            top: 12,
+            right: 12,
+            borderRadius: 999,
+            backgroundColor: 'rgba(0,0,0,0.75)',
+            paddingHorizontal: 12,
+            paddingVertical: 4,
+          }}>
+          <Text style={{ fontSize: 12, fontWeight: '700', color: '#FFFFFF' }}>
             Photos: {capturedPhotos.length} / {MAX_PHOTOS}
           </Text>
         </View>
         {isMaxReached && (
-          <View className="absolute bottom-3 left-3 right-3 items-center rounded-xl bg-black/80 px-3 py-2">
-            <Text className="text-xs font-bold text-white">Maximum 5 photos reached</Text>
+          <View
+            style={{
+              position: 'absolute',
+              bottom: 12,
+              left: 12,
+              right: 12,
+              alignItems: 'center',
+              borderRadius: 12,
+              backgroundColor: 'rgba(0,0,0,0.8)',
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+            }}>
+            <Text style={{ fontSize: 12, fontWeight: '700', color: '#FFFFFF' }}>
+              Maximum 5 photos reached
+            </Text>
           </View>
         )}
       </View>
 
       {/* Live GPS Status Pill & Gesture-Safe Prompt Action */}
-      <View className="flex-row flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EADDDD] bg-[#FAF6F6] px-3.5 py-2.5">
+      <View
+        style={{
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 8,
+          borderRadius: 12,
+          borderWidth: 1,
+          borderColor: '#EADDDD',
+          backgroundColor: '#FAF6F6',
+          paddingHorizontal: 14,
+          paddingVertical: 10,
+        }}>
         {gpsStatus === 'locked' && lockedCoords ? (
-          <View className="flex-row items-center gap-2">
-            <View className="h-2.5 w-2.5 rounded-full bg-[#16A34A]" />
-            <Text className="text-xs font-bold text-[#A71930]">
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: '#16A34A' }} />
+            <Text style={{ fontSize: 12, fontWeight: '700', color: '#A71930', flexShrink: 1 }}>
               ✓ Exact Location: Captured by GPS ({lockedCoords.latitude.toFixed(5)},{' '}
               {lockedCoords.longitude.toFixed(5)})
             </Text>
           </View>
         ) : (
           <>
-            <View className="min-w-0 flex-1 flex-row items-center gap-2">
+            <View style={{ minWidth: 0, flex: 1, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <View
-                className={`h-2.5 w-2.5 rounded-full ${
-                  gpsStatus === 'locating'
-                    ? 'bg-[#D64550]'
-                    : gpsStatus === 'prompt_ready'
-                      ? 'bg-[#A71930]'
-                      : 'bg-[#D97706]'
-                }`}
+                style={{
+                  width: 10,
+                  height: 10,
+                  borderRadius: 5,
+                  backgroundColor:
+                    gpsStatus === 'locating'
+                      ? '#D64550'
+                      : gpsStatus === 'prompt_ready'
+                        ? '#A71930'
+                        : '#D97706',
+                }}
               />
-              <Text className="flex-1 text-xs font-semibold text-[#242424]">
+              <Text style={{ flex: 1, flexShrink: 1, fontSize: 12, fontWeight: '600', color: '#242424' }}>
                 {gpsStatus === 'locating'
                   ? 'Acquiring GPS location...'
                   : gpsStatus === 'denied'
@@ -875,10 +1250,15 @@ export function CameraCapture() {
             <Pressable
               disabled={gpsStatus === 'locating'}
               onPress={() => void requestAndLockGps().catch(() => {})}
-              className={`min-h-[44px] justify-center rounded-xl px-4 py-2 ${
-                gpsStatus === 'locating' ? 'bg-[#881326]' : 'bg-[#A71930]'
-              }`}>
-              <Text className="text-xs font-bold text-white">
+              style={{
+                minHeight: 44,
+                justifyContent: 'center',
+                borderRadius: 12,
+                backgroundColor: gpsStatus === 'locating' ? '#881326' : '#A71930',
+                paddingHorizontal: 16,
+                paddingVertical: 8,
+              }}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#FFFFFF' }}>
                 {gpsStatus === 'locating'
                   ? 'Locating...'
                   : gpsStatus === 'error'
@@ -893,42 +1273,77 @@ export function CameraCapture() {
       </View>
 
       {gpsError && (
-        <View className="rounded-xl border border-[#F3D0D5] bg-[#FCEBED] px-3.5 py-2.5">
-          <Text className="text-xs font-medium leading-4 text-[#A71930]">{gpsError}</Text>
+        <View
+          style={{
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: '#F3D0D5',
+            backgroundColor: '#FCEBED',
+            paddingHorizontal: 14,
+            paddingVertical: 10,
+          }}>
+          <Text style={{ fontSize: 12, fontWeight: '500', lineHeight: 16, color: '#A71930' }}>
+            {gpsError}
+          </Text>
         </View>
       )}
 
       {cameraNotice && (
-        <Text className="text-center text-xs font-medium text-[#5C5454]">{cameraNotice}</Text>
+        <Text style={{ textAlign: 'center', fontSize: 12, fontWeight: '500', color: '#5C5454' }}>
+          {cameraNotice}
+        </Text>
       )}
 
       {captureError && !gpsError && (
-        <Text className="text-center text-sm font-medium text-[#D64550]">{captureError}</Text>
+        <Text style={{ textAlign: 'center', fontSize: 14, fontWeight: '500', color: '#D64550' }}>
+          {captureError}
+        </Text>
       )}
 
-      <View className="flex-row items-center justify-center gap-3">
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
         <Pressable
           disabled={isSwitchingCamera || isCapturing}
           onPress={handleFlipCamera}
-          className={`min-h-[44px] items-center justify-center rounded-xl border border-[#EADDDD] px-4 py-3 ${
-            isSwitchingCamera ? 'bg-[#FAF6F6]' : 'bg-white'
-          }`}>
-          <Text className="text-sm font-semibold text-[#242424]">
+          style={{
+            minHeight: 44,
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: '#EADDDD',
+            backgroundColor: isSwitchingCamera ? '#FAF6F6' : '#FFFFFF',
+            paddingHorizontal: 16,
+            paddingVertical: 12,
+          }}>
+          <Text style={{ fontSize: 14, fontWeight: '600', color: '#242424' }}>
             {facing === 'back' ? 'Flip (Rear)' : 'Flip (Front)'}
           </Text>
         </Pressable>
         <Pressable
           disabled={isCapturing || isSwitchingCamera || isMaxReached}
           onPress={() => void handleCapture()}
-          className={`min-h-[44px] flex-1 items-center justify-center rounded-xl px-5 py-3 ${
-            isMaxReached
-              ? 'border border-[#EADDDD] bg-[#FAF6F6]'
+          style={{
+            minHeight: 44,
+            flex: 1,
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderRadius: 12,
+            borderWidth: isMaxReached ? 1 : 0,
+            borderColor: '#EADDDD',
+            backgroundColor: isMaxReached
+              ? '#FAF6F6'
               : isCapturing || isSwitchingCamera
-                ? 'bg-[#881326]'
-                : 'bg-[#A71930]'
-          }`}>
+                ? '#881326'
+                : '#A71930',
+            paddingHorizontal: 20,
+            paddingVertical: 12,
+          }}>
           <Text
-            className={`text-sm font-bold ${isMaxReached ? 'text-[#5C5454]' : 'text-white'}`}>
+            style={{
+              fontSize: 14,
+              fontWeight: '700',
+              color: isMaxReached ? '#5C5454' : '#FFFFFF',
+            }}>
             {isMaxReached
               ? 'Maximum 5 photos reached'
               : isCapturing
@@ -954,8 +1369,17 @@ export function CameraCapture() {
               }
               setShowForm(true);
             }}
-            className="min-h-[44px] w-full items-center justify-center rounded-xl bg-[#A71930] px-5 py-3.5 shadow-sm">
-            <Text className="text-sm font-bold text-white">
+            style={{
+              minHeight: 44,
+              width: '100%',
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: 12,
+              backgroundColor: '#A71930',
+              paddingHorizontal: 20,
+              paddingVertical: 14,
+            }}>
+            <Text style={{ fontSize: 14, fontWeight: '700', color: '#FFFFFF' }}>
               Continue with {capturedPhotos.length} Photo{capturedPhotos.length === 1 ? '' : 's'}
             </Text>
           </Pressable>

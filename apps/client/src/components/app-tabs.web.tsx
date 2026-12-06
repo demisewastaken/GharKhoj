@@ -3,10 +3,9 @@ import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BrandLogoPlaceholder } from '@/components/brand-logo-placeholder';
+import { NavIcon, type NavTabId } from '@/components/nav-icon';
 import { useApiHealth } from '@/lib/api-health';
 import { useAuth } from '@/lib/auth';
-
-type NavTabId = 'index' | 'explore' | 'capture' | 'my-listings' | 'login';
 
 type NavHref = '/' | '/explore' | '/capture' | '/my-listings' | '/login';
 
@@ -17,157 +16,6 @@ const NAV_ITEMS: ReadonlyArray<{ id: NavTabId; href: NavHref; label: string }> =
   { id: 'my-listings', href: '/my-listings', label: 'My Listings' },
   { id: 'login', href: '/login', label: 'Account' },
 ];
-
-function NavIcon({ tab, active }: { tab: NavTabId; active: boolean }) {
-  const color = active ? '#A71930' : '#5C5454';
-
-  switch (tab) {
-    case 'index':
-      return (
-        <View className="h-5 w-5 items-center justify-center">
-          <View
-            style={{
-              width: 10,
-              height: 10,
-              borderTopWidth: 2,
-              borderLeftWidth: 2,
-              borderColor: color,
-              transform: [{ rotate: '45deg' }],
-              marginBottom: -4,
-            }}
-          />
-          <View
-            style={{
-              width: 13,
-              height: 9,
-              borderLeftWidth: 1.8,
-              borderRightWidth: 1.8,
-              borderBottomWidth: 1.8,
-              borderBottomLeftRadius: 2,
-              borderBottomRightRadius: 2,
-              borderColor: color,
-            }}
-          />
-        </View>
-      );
-
-    case 'explore':
-      return (
-        <View className="h-5 w-5 items-center justify-center">
-          <View
-            style={{
-              width: 13,
-              height: 13,
-              borderRadius: 7,
-              borderWidth: 1.8,
-              borderColor: color,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}>
-            <View
-              style={{
-                width: 4,
-                height: 4,
-                borderRadius: 2,
-                backgroundColor: color,
-              }}
-            />
-          </View>
-          <View
-            style={{
-              width: 5,
-              height: 5,
-              borderRightWidth: 1.8,
-              borderBottomWidth: 1.8,
-              borderColor: color,
-              transform: [{ rotate: '45deg' }],
-              marginTop: -3,
-              backgroundColor: '#FFFFFF',
-            }}
-          />
-        </View>
-      );
-
-    case 'capture':
-      return (
-        <View className="h-5 w-5 items-center justify-center">
-          <View
-            style={{
-              width: 17,
-              height: 17,
-              borderRadius: 5,
-              borderWidth: 1.8,
-              borderColor: color,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}>
-            <View
-              style={{
-                width: 9,
-                height: 1.8,
-                backgroundColor: color,
-                borderRadius: 1,
-              }}
-            />
-            <View
-              style={{
-                position: 'absolute',
-                width: 1.8,
-                height: 9,
-                backgroundColor: color,
-                borderRadius: 1,
-              }}
-            />
-          </View>
-        </View>
-      );
-
-    case 'my-listings':
-      return (
-        <View className="h-5 w-5 items-center justify-center gap-[3px]">
-          {[0, 1, 2].map((idx) => (
-            <View
-              key={idx}
-              style={{
-                width: 15,
-                height: 2,
-                borderRadius: 1,
-                backgroundColor: color,
-              }}
-            />
-          ))}
-        </View>
-      );
-
-    case 'login':
-      return (
-        <View className="h-5 w-5 items-center justify-center">
-          <View
-            style={{
-              width: 7,
-              height: 7,
-              borderRadius: 3.5,
-              borderWidth: 1.8,
-              borderColor: color,
-              marginBottom: 1.5,
-            }}
-          />
-          <View
-            style={{
-              width: 13,
-              height: 6.5,
-              borderTopLeftRadius: 6,
-              borderTopRightRadius: 6,
-              borderTopWidth: 1.8,
-              borderLeftWidth: 1.8,
-              borderRightWidth: 1.8,
-              borderColor: color,
-            }}
-          />
-        </View>
-      );
-  }
-}
 
 export default function AppTabs() {
   const { user } = useAuth();

@@ -18,7 +18,13 @@ import { formatPaisaToNpr } from '@/lib/money';
 
 function MapPinIcon() {
   return (
-    <View className="h-4 w-4 items-center justify-center">
+    <View
+      style={{
+        width: 16,
+        height: 16,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}>
       <View
         style={{
           width: 11,
@@ -114,107 +120,371 @@ export function ListingCard({
   return (
     <Pressable
       onPress={openDetail}
+      style={{
+        backgroundColor: '#FFFFFF',
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: '#EADDDD',
+        padding: isCompact ? 14 : 16,
+        overflow: 'hidden',
+      }}
       className="overflow-hidden rounded-2xl border border-[#EADDDD] bg-white p-3.5 shadow-sm sm:p-4">
-      <View className={isCompact ? 'flex-col gap-3.5' : 'flex-row gap-4'}>
-        {/* Property Photo Thumbnail */}
+      <View
+        style={{
+          flexDirection: isCompact ? 'column' : 'row',
+          gap: isCompact ? 12 : 16,
+        }}
+        className={isCompact ? 'flex-col gap-3' : 'flex-row gap-4'}>
+        {/* Property Photo Thumbnail with explicit numeric height for native Android */}
         <View
-          style={isCompact ? { aspectRatio: 16 / 10, width: '100%' } : undefined}
+          style={{
+            position: 'relative',
+            width: isCompact ? '100%' : 240,
+            height: isCompact ? 195 : 192,
+            borderRadius: 12,
+            overflow: 'hidden',
+            borderWidth: 1,
+            borderColor: '#F0E6E6',
+            backgroundColor: '#FAF6F6',
+          }}
           className={
             isCompact
               ? 'relative w-full overflow-hidden rounded-xl border border-[#F0E6E6] bg-[#FAF6F6]'
-              : 'relative h-48 w-56 overflow-hidden rounded-xl border border-[#F0E6E6] bg-[#FAF6F6] md:w-64'
+              : 'relative h-48 w-60 overflow-hidden rounded-xl border border-[#F0E6E6] bg-[#FAF6F6]'
           }>
-          <Image source={imageSource} className="h-full w-full" resizeMode="cover" />
+          <Image
+            source={imageSource}
+            style={{ width: '100%', height: isCompact ? 195 : 192, borderRadius: 12 }}
+            resizeMode="cover"
+          />
           {photoCount > 1 && (
-            <View className="absolute right-2 bottom-2 rounded-full bg-black/75 px-2.5 py-1">
-              <Text className="text-[11px] font-bold text-white">{photoCount} Photos</Text>
+            <View
+              style={{
+                position: 'absolute',
+                right: 8,
+                bottom: 8,
+                backgroundColor: 'rgba(0, 0, 0, 0.75)',
+                borderRadius: 999,
+                paddingHorizontal: 10,
+                paddingVertical: 4,
+              }}
+              className="absolute right-2 bottom-2 rounded-full bg-black/75 px-2.5 py-1">
+              <Text
+                style={{ fontSize: 11, fontWeight: '700', color: '#FFFFFF' }}
+                className="text-[11px] font-bold text-white">
+                {photoCount} Photos
+              </Text>
             </View>
           )}
         </View>
 
         {/* Listing Details */}
-        <View className="min-w-0 flex-1 justify-between gap-2.5">
-          <View className="gap-1.5">
-            <View className="flex-row flex-wrap items-center gap-1.5">
-              <View className="rounded-full bg-[#FCEBED] px-2.5 py-1">
-                <Text className="text-[11px] font-semibold text-[#A71930]">
+        <View
+          style={{ flex: 1, flexShrink: 1, minWidth: 0, justifyContent: 'space-between', gap: 8 }}
+          className="min-w-0 flex-1 justify-between gap-2">
+          <View style={{ gap: 6 }}>
+            <View
+              style={{
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: 6,
+              }}
+              className="flex-row flex-wrap items-center gap-1.5">
+              <View
+                style={{
+                  backgroundColor: '#FCEBED',
+                  borderRadius: 999,
+                  paddingHorizontal: 10,
+                  paddingVertical: 4,
+                }}
+                className="rounded-full bg-[#FCEBED] px-2.5 py-1">
+                <Text
+                  style={{ fontSize: 11, fontWeight: '600', color: '#A71930' }}
+                  className="text-[11px] font-semibold text-[#A71930]">
                   {formatCategoryLabel(listing.category)}
                 </Text>
               </View>
-              <View className="rounded-full border border-[#EADDDD] bg-[#FAF6F6] px-2.5 py-1">
-                <Text className="text-[11px] font-semibold text-[#242424]">
+              <View
+                style={{
+                  backgroundColor: '#FAF6F6',
+                  borderWidth: 1,
+                  borderColor: '#EADDDD',
+                  borderRadius: 999,
+                  paddingHorizontal: 10,
+                  paddingVertical: 4,
+                }}
+                className="rounded-full border border-[#EADDDD] bg-[#FAF6F6] px-2.5 py-1">
+                <Text
+                  style={{ fontSize: 11, fontWeight: '600', color: '#242424' }}
+                  className="text-[11px] font-semibold text-[#242424]">
                   ✓ Live GPS Verified
                 </Text>
               </View>
               <PriceSignalBadge signal={listing.priceSignal} />
             </View>
 
-            <Text className="mt-0.5 text-base font-bold leading-snug text-[#242424] sm:text-lg">
+            <Text
+              style={{
+                fontSize: isCompact ? 17 : 18,
+                fontWeight: '700',
+                lineHeight: 24,
+                color: '#242424',
+                flexShrink: 1,
+              }}
+              className="mt-0.5 text-base font-bold leading-snug text-[#242424] sm:text-lg">
               {listing.title}
             </Text>
 
             {/* Exact GPS Location + Secondary Address */}
-            <View className="gap-0.5">
-              <View className="flex-row items-center gap-1.5">
-                <View className="h-2 w-2 rounded-full bg-[#16A34A]" />
-                <Text className="text-xs font-semibold text-[#242424]">
-                  Exact Location: <Text className="text-[#A71930]">Captured by GPS</Text>
+            <View style={{ gap: 4 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <View
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: 4,
+                    backgroundColor: '#16A34A',
+                  }}
+                />
+                <Text
+                  style={{ flex: 1, flexShrink: 1, fontSize: 12, fontWeight: '600', color: '#242424' }}
+                  className="flex-1 text-xs font-semibold text-[#242424]">
+                  Exact Location:{' '}
+                  <Text style={{ color: '#A71930' }} className="text-[#A71930]">
+                    Captured by GPS
+                  </Text>
                 </Text>
               </View>
-              <View className="flex-row items-center gap-1.5">
-                <View className="h-2 w-2 rounded-full bg-[#A71930]" />
-                <Text className="flex-1 text-xs font-medium text-[#5C5454]" numberOfLines={1}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <View
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: 4,
+                    backgroundColor: '#A71930',
+                  }}
+                />
+                <Text
+                  style={{ flex: 1, flexShrink: 1, fontSize: 12, fontWeight: '500', color: '#5C5454' }}
+                  className="flex-1 text-xs font-medium text-[#5C5454]"
+                  numberOfLines={2}>
                   Secondary Address: {secondaryAddressText}
                 </Text>
               </View>
             </View>
 
             {keySpecs.length > 0 && (
-              <View className="mt-0.5 flex-row flex-wrap items-center gap-1.5">
+              <View
+                style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 2 }}
+                className="mt-0.5 flex-row flex-wrap items-center gap-1.5">
                 {keySpecs.map((spec) => (
                   <View
                     key={spec}
+                    style={{
+                      borderRadius: 8,
+                      borderWidth: 1,
+                      borderColor: '#F0E6E6',
+                      backgroundColor: '#FAF6F6',
+                      paddingHorizontal: 8,
+                      paddingVertical: 3,
+                    }}
                     className="rounded-lg border border-[#F0E6E6] bg-[#FAF6F6] px-2 py-0.5">
-                    <Text className="text-[11px] font-medium text-[#242424]">{spec}</Text>
+                    <Text
+                      style={{ fontSize: 11, fontWeight: '500', color: '#242424' }}
+                      className="text-[11px] font-medium text-[#242424]">
+                      {spec}
+                    </Text>
                   </View>
                 ))}
               </View>
             )}
 
             {listing.estimatedWalkMinutes !== null && campusLabel && (
-              <Text className="text-xs font-semibold text-[#A71930]">
+              <Text
+                style={{ fontSize: 12, fontWeight: '600', color: '#A71930' }}
+                className="text-xs font-semibold text-[#A71930]">
                 ~{listing.estimatedWalkMinutes} min walk to {campusLabel}
               </Text>
             )}
 
             {listing.description ? (
-              <Text className="text-xs leading-5 text-[#5C5454] sm:text-sm" numberOfLines={2}>
+              <Text
+                style={{ fontSize: 13, lineHeight: 19, color: '#5C5454', flexShrink: 1 }}
+                className="text-xs leading-5 text-[#5C5454] sm:text-sm"
+                numberOfLines={2}>
                 {listing.description}
               </Text>
             ) : null}
           </View>
 
           {isCompact ? (
-            <View className="mt-1 gap-2.5 border-t border-[#F0E6E6] pt-3">
-              <View className="flex-row items-baseline justify-between gap-2">
-                <Text className="text-lg font-extrabold text-[#A71930]">
+            <View style={{ gap: 10 }}>
+              {/* Full-width, high-contrast Rent Row */}
+              <View
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginTop: 10,
+                  paddingTop: 10,
+                  borderTopWidth: 1,
+                  borderTopColor: '#F3E8E8',
+                  gap: 8,
+                }}>
+                <Text
+                  style={{
+                    fontSize: 20,
+                    fontWeight: '800',
+                    color: '#A71930',
+                    flexShrink: 0,
+                  }}>
                   {formatPaisaToNpr(listing.rentPaisa)}
-                  <Text className="text-xs font-semibold text-[#5C5454]">/mo</Text>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#5C5454' }}>/mo</Text>
                 </Text>
-                <Text className="text-xs font-medium text-[#5C5454]">
+                <Text
+                  style={{
+                    fontSize: 13,
+                    fontWeight: '500',
+                    color: '#5C5454',
+                    flexShrink: 1,
+                    textAlign: 'right',
+                  }}
+                  numberOfLines={1}>
                   Owner: {listing.maskedPhone}
                 </Text>
               </View>
 
-              <View className="flex-row gap-2">
+              {/* Wrapped responsive action buttons that never overflow 360dp */}
+              <View
+                style={{
+                  flexDirection: 'row',
+                  flexWrap: 'wrap',
+                  gap: 8,
+                }}>
                 <Pressable
                   onPress={(e) => {
                     e.stopPropagation();
                     openOnMap();
                   }}
-                  className="min-h-[44px] flex-1 flex-row items-center justify-center gap-1 rounded-xl border border-[#A71930] bg-white px-2.5 py-2.5">
+                  style={{
+                    minHeight: 44,
+                    flexGrow: 1,
+                    minWidth: 112,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: '#A71930',
+                    backgroundColor: '#FFFFFF',
+                    paddingHorizontal: 10,
+                    paddingVertical: 10,
+                  }}>
                   <MapPinIcon />
-                  <Text className="text-xs font-semibold text-[#A71930]" numberOfLines={1}>
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: '#A71930' }} numberOfLines={1}>
+                    Show on Map
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    openDetail();
+                  }}
+                  style={{
+                    minHeight: 44,
+                    flexGrow: 1,
+                    minWidth: 84,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: '#A71930',
+                    backgroundColor: '#FCEBED',
+                    paddingHorizontal: 12,
+                    paddingVertical: 10,
+                  }}>
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: '#A71930' }} numberOfLines={1}>
+                    Details
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  disabled={calling}
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    void handleCallOwner();
+                  }}
+                  style={{
+                    minHeight: 44,
+                    flexGrow: 1,
+                    minWidth: 128,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: 12,
+                    backgroundColor: calling ? '#881326' : '#A71930',
+                    paddingHorizontal: 14,
+                    paddingVertical: 10,
+                  }}>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#FFFFFF' }} numberOfLines={1}>
+                    {calling ? 'Dialing...' : token ? 'Call Owner' : 'Verify to Call'}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : (
+            <View
+              style={{
+                marginTop: 8,
+                paddingTop: 12,
+                borderTopWidth: 1,
+                borderTopColor: '#F3E8E8',
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                alignItems: 'flex-end',
+                justifyContent: 'space-between',
+                gap: 12,
+              }}
+              className="mt-1 flex-row flex-wrap items-end justify-between gap-3 border-t border-[#F0E6E6] pt-3">
+              <View>
+                <Text
+                  style={{ fontSize: 11, fontWeight: '500', color: '#5C5454' }}
+                  className="text-[11px] font-medium text-[#5C5454]">
+                  Monthly Rent
+                </Text>
+                <Text
+                  style={{ fontSize: 20, fontWeight: '800', color: '#A71930' }}
+                  className="text-lg font-extrabold text-[#A71930] sm:text-xl">
+                  {formatPaisaToNpr(listing.rentPaisa)}/mo
+                </Text>
+                <Text style={{ fontSize: 13, color: '#5C5454' }} className="text-xs text-[#5C5454]">
+                  Owner: {listing.maskedPhone}
+                </Text>
+              </View>
+
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    openOnMap();
+                  }}
+                  style={{
+                    minHeight: 44,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: '#A71930',
+                    backgroundColor: '#FFFFFF',
+                    paddingHorizontal: 14,
+                    paddingVertical: 10,
+                  }}>
+                  <MapPinIcon />
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#A71930' }}>
                     Show on Map
                   </Text>
                 </Pressable>
@@ -223,8 +493,18 @@ export function ListingCard({
                     e.stopPropagation();
                     openDetail();
                   }}
-                  className="min-h-[44px] items-center justify-center rounded-xl border border-[#A71930] bg-[#FCEBED] px-3.5 py-2.5">
-                  <Text className="text-xs font-semibold text-[#A71930]">Details</Text>
+                  style={{
+                    minHeight: 44,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: '#A71930',
+                    backgroundColor: '#FCEBED',
+                    paddingHorizontal: 16,
+                    paddingVertical: 10,
+                  }}>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#A71930' }}>Details</Text>
                 </Pressable>
                 <Pressable
                   disabled={calling}
@@ -232,53 +512,16 @@ export function ListingCard({
                     e.stopPropagation();
                     void handleCallOwner();
                   }}
-                  className={`min-h-[44px] flex-1 items-center justify-center rounded-xl px-3 py-2.5 ${
-                    calling ? 'bg-[#881326]' : 'bg-[#A71930]'
-                  }`}>
-                  <Text className="text-xs font-semibold text-white" numberOfLines={1}>
-                    {calling ? 'Dialing...' : token ? 'Call Owner' : 'Verify to Call'}
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
-          ) : (
-            <View className="mt-1 flex-row flex-wrap items-end justify-between gap-3 border-t border-[#F0E6E6] pt-3">
-              <View>
-                <Text className="text-[11px] font-medium text-[#5C5454]">Monthly Rent</Text>
-                <Text className="text-lg font-extrabold text-[#A71930] sm:text-xl">
-                  {formatPaisaToNpr(listing.rentPaisa)}
-                </Text>
-                <Text className="text-xs text-[#5C5454]">Owner: {listing.maskedPhone}</Text>
-              </View>
-
-              <View className="flex-row flex-wrap items-center gap-2">
-                <Pressable
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    openOnMap();
-                  }}
-                  className="min-h-[44px] flex-row items-center justify-center gap-1.5 rounded-xl border border-[#A71930] bg-white px-3.5 py-2.5">
-                  <MapPinIcon />
-                  <Text className="text-sm font-semibold text-[#A71930]">Show on Map</Text>
-                </Pressable>
-                <Pressable
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    openDetail();
-                  }}
-                  className="min-h-[44px] items-center justify-center rounded-xl border border-[#A71930] bg-[#FCEBED] px-4 py-2.5">
-                  <Text className="text-sm font-semibold text-[#A71930]">Details</Text>
-                </Pressable>
-                <Pressable
-                  disabled={calling}
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    void handleCallOwner();
-                  }}
-                  className={`min-h-[44px] items-center justify-center rounded-xl px-4 py-2.5 ${
-                    calling ? 'bg-[#881326]' : 'bg-[#A71930]'
-                  }`}>
-                  <Text className="text-sm font-semibold text-white">
+                  style={{
+                    minHeight: 44,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: 12,
+                    backgroundColor: calling ? '#881326' : '#A71930',
+                    paddingHorizontal: 16,
+                    paddingVertical: 10,
+                  }}>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#FFFFFF' }}>
                     {calling ? 'Dialing...' : token ? 'Call Owner' : 'Verify to Call'}
                   </Text>
                 </Pressable>
@@ -286,7 +529,9 @@ export function ListingCard({
             </View>
           )}
 
-          {callError && <Text className="text-xs font-medium text-[#D64550]">{callError}</Text>}
+          {callError && (
+            <Text style={{ fontSize: 12, fontWeight: '500', color: '#D64550' }}>{callError}</Text>
+          )}
         </View>
       </View>
     </Pressable>

@@ -1,5 +1,6 @@
-import { Camera, Map, Marker } from '@maplibre/maplibre-react-native';
-import { Pressable, Text, View } from 'react-native';
+import { Camera, type CameraRef, Map, Marker } from '@maplibre/maplibre-react-native';
+import { useEffect, useRef } from 'react';
+import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 
 import { getCampusLabel } from '@/lib/listings';
 import { formatPaisaToNpr } from '@/lib/money';
@@ -17,21 +18,68 @@ export function OsmMap({
   centerLat = 27.7033,
   zoom = 12,
 }: OsmMapProps) {
+  const { height: windowHeight } = useWindowDimensions();
   const campusLabel = getCampusLabel(selectedCampus);
-  const targetCenter: [number, number] = focusCoords
+  const initialCenter: [number, number] = focusCoords
     ? [focusCoords.longitude, focusCoords.latitude]
     : [centerLng, centerLat];
-  const targetZoom = focusCoords?.zoom ?? zoom;
+  const initialZoom = focusCoords?.zoom ?? zoom;
+
+  const cameraRef = useRef<CameraRef | null>(null);
+  const currentZoomRef = useRef<number>(initialZoom);
+
+  useEffect(() => {
+    if (!focusCoords) {
+      return;
+    }
+    const nextZoom = focusCoords.zoom ?? 16.5;
+    currentZoomRef.current = nextZoom;
+    cameraRef.current?.flyTo({
+      center: [focusCoords.longitude, focusCoords.latitude],
+      zoom: nextZoom,
+      duration: 650,
+    });
+  }, [focusCoords]);
+
+  function handleZoomStep(delta: number) {
+    const nextZoom = Math.min(18, Math.max(6, currentZoomRef.current + delta));
+    currentZoomRef.current = nextZoom;
+    cameraRef.current?.zoomTo(nextZoom, { duration: 220 });
+  }
+
+  const mapHeight = Math.max(380, windowHeight - 230);
 
   return (
-    <Pressable className="flex-1 overflow-hidden rounded-2xl border border-[#EADDDD] bg-white">
-      <Map mapStyle={OSM_MAP_STYLE} style={{ flex: 1 }}>
+    <View
+      style={{
+        width: '100%',
+        height: mapHeight,
+        flexShrink: 1,
+        borderRadius: 16,
+        overflow: 'hidden',
+        borderWidth: 1,
+        borderColor: '#EADDDD',
+        backgroundColor: '#FFFFFF',
+        position: 'relative',
+      }}>
+      <Map
+        mapStyle={OSM_MAP_STYLE}
+        style={{ flex: 1 }}
+        dragPan={true}
+        touchZoom={true}
+        doubleTapZoom={true}
+        doubleTapHoldZoom={true}
+        onRegionDidChange={(event) => {
+          const regionZoom = event.nativeEvent?.zoom;
+          if (typeof regionZoom === 'number' && Number.isFinite(regionZoom)) {
+            currentZoomRef.current = regionZoom;
+          }
+        }}>
         <Camera
-          center={targetCenter}
-          zoom={targetZoom}
+          ref={cameraRef}
           initialViewState={{
-            center: targetCenter,
-            zoom: targetZoom,
+            center: initialCenter,
+            zoom: initialZoom,
           }}
           minZoom={6}
           maxZoom={18}
@@ -56,17 +104,31 @@ export function OsmMap({
                     onSelectListing?.(item);
                   }
                 }}
-                className={`flex-row items-center gap-1.5 rounded-full px-2.5 py-1 shadow ${
-                  isFocused
-                    ? 'border-2 border-[#242424] bg-[#A71930]'
-                    : 'border border-white bg-[#A71930]'
-                }`}>
-                <View className="h-2 w-2 rounded-full bg-white" />
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                  borderRadius: 999,
+                  paddingHorizontal: 10,
+                  paddingVertical: 5,
+                  backgroundColor: '#A71930',
+                  borderWidth: isFocused ? 2 : 1,
+                  borderColor: isFocused ? '#242424' : '#FFFFFF',
+                  elevation: 3,
+                }}>
+                <View
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: 4,
+                    backgroundColor: '#FFFFFF',
+                  }}
+                />
                 <View>
-                  <Text className="text-xs font-bold text-white">
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#FFFFFF' }}>
                     {formatPaisaToNpr(item.rentPaisa)}
                   </Text>
-                  <Text className="text-[10px] text-[#FCEBED]">
+                  <Text style={{ fontSize: 10, color: '#FCEBED' }}>
                     {item.maskedPhone}
                     {item.estimatedWalkMinutes && campusLabel
                       ? ` · ~${item.estimatedWalkMinutes}m`
@@ -78,6 +140,56 @@ export function OsmMap({
           );
         })}
       </Map>
-    </Pressable>
+
+      {/* Floating Burgundy/White + and - Zoom Controls */}
+      <View
+        pointerEvents="box-none"
+        style={{
+          position: 'absolute',
+          right: 12,
+          bottom: 16,
+          gap: 8,
+          zIndex: 20,
+        }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Zoom in map"
+          onPress={() => handleZoomStep(1)}
+          style={{
+            minWidth: 44,
+            minHeight: 44,
+            borderRadius: 12,
+            backgroundColor: '#A71930',
+            borderWidth: 1,
+            borderColor: '#FFFFFF',
+            alignItems: 'center',
+            justifyContent: 'center',
+            elevation: 5,
+          }}>
+          <Text style={{ fontSize: 22, fontWeight: '700', color: '#FFFFFF', lineHeight: 24 }}>
+            +
+          </Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Zoom out map"
+          onPress={() => handleZoomStep(-1)}
+          style={{
+            minWidth: 44,
+            minHeight: 44,
+            borderRadius: 12,
+            backgroundColor: '#FFFFFF',
+            borderWidth: 1.5,
+            borderColor: '#A71930',
+            alignItems: 'center',
+            justifyContent: 'center',
+            elevation: 5,
+          }}>
+          <Text style={{ fontSize: 22, fontWeight: '700', color: '#A71930', lineHeight: 24 }}>
+            −
+          </Text>
+        </Pressable>
+      </View>
+    </View>
   );
 }

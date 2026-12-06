@@ -13,7 +13,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
 import { Platform, View } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import AppTabs from '@/components/app-tabs';
 import { BrandPalette } from '@/constants/theme';
@@ -90,12 +90,16 @@ export default function RootLayout() {
           <ThemeProvider value={GharKhojLightTheme}>
             <StatusBar style="dark" />
             {Platform.OS === 'web' ? (
-              <View className="flex-1 bg-[#FAF6F6]">
+              <View style={{ flex: 1, backgroundColor: '#FAF6F6' }} className="flex-1 bg-[#FAF6F6]">
                 <Stack screenOptions={{ headerShown: false, animation: 'none' }} />
                 <AppTabs />
               </View>
             ) : (
-              <AppTabs />
+              <SafeAreaView
+                edges={['top']}
+                style={{ flex: 1, backgroundColor: '#FAF6F6' }}>
+                <AppTabs />
+              </SafeAreaView>
             )}
           </ThemeProvider>
         </ApiHealthProvider>

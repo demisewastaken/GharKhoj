@@ -135,6 +135,17 @@ export default function ExploreMapScreen() {
     return undefined;
   }, [paramLat, paramLng, pinnedTargetListing]);
 
+  const chipStyle = (active: boolean) => ({
+    minHeight: 44,
+    justifyContent: 'center' as const,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: active ? '#A71930' : '#EADDDD',
+    backgroundColor: active ? '#A71930' : '#FFFFFF',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  });
+
   const filterChips = (
     <>
       {(
@@ -146,13 +157,8 @@ export default function ExploreMapScreen() {
       ).map((opt) => {
         const active = category === opt.id;
         return (
-          <Pressable
-            key={opt.id}
-            onPress={() => setCategory(opt.id)}
-            className={`min-h-[44px] justify-center rounded-full border px-3.5 py-2 ${
-              active ? 'border-[#A71930] bg-[#A71930]' : 'border-[#EADDDD] bg-white'
-            }`}>
-            <Text className={`text-xs font-semibold ${active ? 'text-white' : 'text-[#242424]'}`}>
+          <Pressable key={opt.id} onPress={() => setCategory(opt.id)} style={chipStyle(active)}>
+            <Text style={{ fontSize: 12, fontWeight: '600', color: active ? '#FFFFFF' : '#242424' }}>
               {opt.label}
             </Text>
           </Pressable>
@@ -164,13 +170,13 @@ export default function ExploreMapScreen() {
           setCampus(undefined);
           setMaxWalkMinutes(undefined);
         }}
-        className={`min-h-[44px] justify-center rounded-full border px-3.5 py-2 ${
-          campus === undefined ? 'border-[#A71930] bg-[#A71930]' : 'border-[#EADDDD] bg-white'
-        }`}>
+        style={chipStyle(campus === undefined)}>
         <Text
-          className={`text-xs font-semibold ${
-            campus === undefined ? 'text-white' : 'text-[#242424]'
-          }`}>
+          style={{
+            fontSize: 12,
+            fontWeight: '600',
+            color: campus === undefined ? '#FFFFFF' : '#242424',
+          }}>
           Any College
         </Text>
       </Pressable>
@@ -181,10 +187,8 @@ export default function ExploreMapScreen() {
           <Pressable
             key={c.id}
             onPress={() => setCampus(active ? undefined : c.id)}
-            className={`min-h-[44px] justify-center rounded-full border px-3.5 py-2 ${
-              active ? 'border-[#A71930] bg-[#A71930]' : 'border-[#EADDDD] bg-white'
-            }`}>
-            <Text className={`text-xs font-semibold ${active ? 'text-white' : 'text-[#242424]'}`}>
+            style={chipStyle(active)}>
+            <Text style={{ fontSize: 12, fontWeight: '600', color: active ? '#FFFFFF' : '#242424' }}>
               Near {c.label}
             </Text>
           </Pressable>
@@ -198,10 +202,9 @@ export default function ExploreMapScreen() {
             <Pressable
               key={mins}
               onPress={() => setMaxWalkMinutes(active ? undefined : mins)}
-              className={`min-h-[44px] justify-center rounded-full border px-3 py-2 ${
-                active ? 'border-[#A71930] bg-[#A71930]' : 'border-[#EADDDD] bg-white'
-              }`}>
-              <Text className={`text-xs font-semibold ${active ? 'text-white' : 'text-[#242424]'}`}>
+              style={chipStyle(active)}>
+              <Text
+                style={{ fontSize: 12, fontWeight: '600', color: active ? '#FFFFFF' : '#242424' }}>
                 {mins}m
               </Text>
             </Pressable>
@@ -210,38 +213,76 @@ export default function ExploreMapScreen() {
     </>
   );
 
-  const webPad =
-    Platform.OS === 'web' ? (isMobile ? 'pt-20 pb-24' : 'pt-24 pb-6') : 'pt-4 pb-4';
-
   return (
     <View
-      className="flex-1 bg-[#FAF6F6]"
-      style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
-      <View className={`flex-1 items-center px-3.5 sm:px-4 ${webPad}`}>
-        <View className="w-full max-w-4xl flex-1 gap-3">
-          <View className="flex-row flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#EADDDD] bg-white p-3.5 shadow-sm sm:p-4">
-            <View className="min-w-0 flex-1">
-              <Text className="text-base font-bold text-[#242424] sm:text-xl">
+      style={{
+        flex: 1,
+        backgroundColor: '#FAF6F6',
+        paddingTop: Platform.OS === 'web' ? insets.top : 0,
+      }}>
+      <ScrollView
+        style={{ flex: 1 }}
+        nestedScrollEnabled
+        contentContainerStyle={{
+          flexGrow: 1,
+          alignItems: 'center',
+          paddingHorizontal: 14,
+          paddingTop: Platform.OS === 'web' ? (isMobile ? 80 : 96) : 12,
+          paddingBottom: 110,
+        }}>
+        <View style={{ width: '100%', maxWidth: 896, flexGrow: 1, gap: 12 }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: '#EADDDD',
+              backgroundColor: '#FFFFFF',
+              padding: 14,
+            }}>
+            <View style={{ minWidth: 0, flex: 1, flexShrink: 1 }}>
+              <Text style={{ fontSize: isMobile ? 16 : 20, fontWeight: '700', color: '#242424' }}>
                 OpenStreetMap Explorer
               </Text>
-              <Text className="mt-0.5 text-xs text-[#5C5454] sm:text-sm" numberOfLines={2}>
+              <Text
+                style={{ marginTop: 2, fontSize: isMobile ? 12 : 14, color: '#5C5454' }}
+                numberOfLines={2}>
                 {apiStatus === 'connecting'
                   ? 'Connecting to live server...'
-                  : 'Tap any verified burgundy pin to view details & walk time.'}
+                  : 'Tap any verified burgundy pin or use + / − to zoom.'}
               </Text>
             </View>
             {!isMobile && (
-              <View className="flex-row items-center gap-2 rounded-full border border-[#EADDDD] bg-[#FAF6F6] px-3 py-1.5">
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 8,
+                  borderRadius: 999,
+                  borderWidth: 1,
+                  borderColor: '#EADDDD',
+                  backgroundColor: '#FAF6F6',
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                }}>
                 <View
-                  className={`h-2 w-2 rounded-full ${
-                    apiStatus === 'online'
-                      ? 'bg-[#A71930]'
-                      : apiStatus === 'connecting'
-                        ? 'bg-[#D64550]'
-                        : 'bg-[#9A5210]'
-                  }`}
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: 4,
+                    backgroundColor:
+                      apiStatus === 'online'
+                        ? '#A71930'
+                        : apiStatus === 'connecting'
+                          ? '#D64550'
+                          : '#9A5210',
+                  }}
                 />
-                <Text className="text-xs font-semibold text-[#242424]">
+                <Text style={{ fontSize: 12, fontWeight: '600', color: '#242424' }}>
                   {apiStatus === 'online'
                     ? 'API: online'
                     : apiStatus === 'connecting'
@@ -256,12 +297,14 @@ export default function ExploreMapScreen() {
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
-              className="flex-grow-0"
+              style={{ flexGrow: 0 }}
               contentContainerStyle={{ gap: 8, paddingRight: 16 }}>
               {filterChips}
             </ScrollView>
           ) : (
-            <View className="flex-row flex-wrap items-center gap-2">{filterChips}</View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+              {filterChips}
+            </View>
           )}
 
           <OsmMap
@@ -279,37 +322,80 @@ export default function ExploreMapScreen() {
           />
 
           {selectedListing && (
-            <View className="gap-2 rounded-2xl border border-[#F3D0D5] bg-white p-3.5 shadow-sm sm:p-4">
-              <View className="flex-row items-start justify-between gap-2">
-                <View className="min-w-0 flex-1">
-                  <View className="flex-row flex-wrap items-center gap-1.5">
-                    <View className="rounded-full bg-[#FCEBED] px-2.5 py-0.5">
-                      <Text className="text-[11px] font-semibold text-[#A71930]">
+            <View
+              style={{
+                gap: 8,
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: '#F3D0D5',
+                backgroundColor: '#FFFFFF',
+                padding: 14,
+              }}>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'flex-start',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                }}>
+                <View style={{ minWidth: 0, flex: 1, flexShrink: 1 }}>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+                    <View
+                      style={{
+                        borderRadius: 999,
+                        backgroundColor: '#FCEBED',
+                        paddingHorizontal: 10,
+                        paddingVertical: 2,
+                      }}>
+                      <Text style={{ fontSize: 11, fontWeight: '600', color: '#A71930' }}>
                         {formatCategoryLabel(selectedListing.category)}
                       </Text>
                     </View>
-                    <Text className="text-[11px] font-bold text-[#16A34A]">
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#16A34A' }}>
                       ✓ Exact Location: Captured by GPS
                     </Text>
                   </View>
-                  <Text className="mt-1 text-sm font-bold text-[#242424] sm:text-base" numberOfLines={1}>
+                  <Text
+                    style={{ marginTop: 4, fontSize: 15, fontWeight: '700', color: '#242424' }}
+                    numberOfLines={2}>
                     {selectedListing.title}
                   </Text>
-                  <Text className="text-xs text-[#5C5454]" numberOfLines={1}>
+                  <Text style={{ fontSize: 12, color: '#5C5454' }} numberOfLines={2}>
                     Secondary Address: {getSecondaryAddress(selectedListing)}
                   </Text>
                 </View>
 
-                <Text className="text-sm font-extrabold text-[#A71930] sm:text-base">
+                <Text
+                  style={{
+                    fontSize: 16,
+                    fontWeight: '800',
+                    color: '#A71930',
+                    flexShrink: 0,
+                  }}>
                   {formatPaisaToNpr(selectedListing.rentPaisa)}
                 </Text>
               </View>
 
-              <View className="flex-row items-center justify-end gap-2">
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'flex-end',
+                  gap: 8,
+                }}>
                 <Pressable
                   onPress={() => setSelectedListing(null)}
-                  className="min-h-[44px] justify-center rounded-xl border border-[#EADDDD] bg-[#FAF6F6] px-3.5 py-2">
-                  <Text className="text-xs font-semibold text-[#242424]">Close</Text>
+                  style={{
+                    minHeight: 44,
+                    justifyContent: 'center',
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: '#EADDDD',
+                    backgroundColor: '#FAF6F6',
+                    paddingHorizontal: 14,
+                    paddingVertical: 8,
+                  }}>
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: '#242424' }}>Close</Text>
                 </Pressable>
                 <Pressable
                   onPress={() =>
@@ -318,14 +404,23 @@ export default function ExploreMapScreen() {
                       params: { id: selectedListing.id, ...(campus ? { campus } : {}) },
                     })
                   }
-                  className="min-h-[44px] justify-center rounded-xl bg-[#A71930] px-4 py-2">
-                  <Text className="text-xs font-bold text-white">View Details</Text>
+                  style={{
+                    minHeight: 44,
+                    justifyContent: 'center',
+                    borderRadius: 12,
+                    backgroundColor: '#A71930',
+                    paddingHorizontal: 16,
+                    paddingVertical: 8,
+                  }}>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#FFFFFF' }}>
+                    View Details
+                  </Text>
                 </Pressable>
               </View>
             </View>
           )}
         </View>
-      </View>
+      </ScrollView>
     </View>
   );
 }
