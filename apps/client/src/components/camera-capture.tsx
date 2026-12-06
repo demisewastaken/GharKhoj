@@ -1,8 +1,8 @@
 import { CameraView, type CameraType, useCameraPermissions } from 'expo-camera';
 import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
-import { Image, Pressable, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Image, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/lib/auth';
@@ -23,6 +23,16 @@ interface LockedCapture {
   readonly longitude: number;
   readonly capturedAt: string;
 }
+
+interface GpsCoords {
+  latitude: number;
+  longitude: number;
+}
+
+type GpsStatus = 'pending' | 'locating' | 'locked' | 'denied' | 'error';
+
+const BLOCKED_GPS_HELP =
+  'Location access is blocked in browser settings. Tap the site settings icon in your address bar -> Permissions -> Location -> Allow, then tap Enable GPS.';
 
 function SelectorPillGroup({
   label,
@@ -62,17 +72,24 @@ function SelectorPillGroup({
 /**
  * Rule 2: Camera-only photo capture using expo-camera <CameraView>.
  * Gallery/photo-library pickers are strictly disallowed.
- * GPS coordinates are locked at shutter time via expo-location and are read-only.
+ * GPS coordinates are locked at shutter time via browser geolocation / expo-location and are read-only.
  */
 export function CameraCapture() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { token, user } = useAuth();
   const [facing, setFacing] = useState<CameraType>('back');
+  const [isSwitchingCamera, setIsSwitchingCamera] = useState(false);
+  const [cameraNotice, setCameraNotice] = useState<string | null>(null);
   const [permission, requestPermission] = useCameraPermissions();
   const [capture, setCapture] = useState<LockedCapture | null>(null);
   const [isCapturing, setIsCapturing] = useState(false);
   const [captureError, setCaptureError] = useState<string | null>(null);
+
+  // GPS locking state
+  const [gpsStatus, setGpsStatus] = useState<GpsStatus>('pending');
+  const [lockedCoords, setLockedCoords] = useState<GpsCoords | null>(null);
+  const [gpsError, setGpsError] = useState<string | null>(null);
 
   const [category, setCategory] = useState<ListingCategory>('room_flat');
   const [title, setTitle] = useState('');
@@ -96,6 +113,143 @@ export function CameraCapture() {
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const cameraRef = useRef<CameraView | null>(null);
+  const autoGpsAttemptedRef = useRef(false);
+  const switchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastAttemptedFlipRef = useRef<CameraType | null>(null);
+
+  const requestAndLockGps = useCallback((): Promise<GpsCoords> => {
+    setGpsStatus('locating');
+    setGpsError(null);
+
+    if (Platform.OS === 'web') {
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+        const msg = 'Geolocation is not supported in this browser.';
+        setGpsStatus('error');
+        setGpsError(msg);
+        return Promise.reject(new Error(msg));
+      }
+
+      // Invoke navigator.geolocation.getCurrentPosition directly without prior awaits
+      // so mobile Chrome/Safari preserves the user-gesture context for permission prompts.
+      return new Promise<GpsCoords>((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(
+          (position) => {
+            const coords: GpsCoords = {
+              latitude: position.coords.latitude,
+              longitude: position.coords.longitude,
+            };
+            setLockedCoords(coords);
+            setGpsStatus('locked');
+            setGpsError(null);
+            resolve(coords);
+          },
+          (err) => {
+            if (err.code === 1) {
+              setGpsStatus('denied');
+              setGpsError(BLOCKED_GPS_HELP);
+              reject(new Error(BLOCKED_GPS_HELP));
+              return;
+            }
+            const msg =
+              err.code === 3
+                ? 'GPS request timed out. Move near a window or outdoors and tap Enable GPS.'
+                : 'Unable to read GPS coordinates. Ensure device Location is turned on and tap Enable GPS.';
+            setGpsStatus('error');
+            setGpsError(msg);
+            reject(new Error(msg));
+          },
+          {
+            enableHighAccuracy: true,
+            timeout: 12000,
+            maximumAge: 0,
+          },
+        );
+      });
+    }
+
+    return (async () => {
+      try {
+        const locationPermission = await Location.requestForegroundPermissionsAsync();
+        if (locationPermission.status !== 'granted') {
+          const msg = 'Location permission is required to lock GPS coordinates at shutter time.';
+          setGpsStatus('denied');
+          setGpsError(msg);
+          throw new Error(msg);
+        }
+
+        const position = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.High,
+        });
+        const coords: GpsCoords = {
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+        };
+        setLockedCoords(coords);
+        setGpsStatus('locked');
+        setGpsError(null);
+        return coords;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Unable to lock GPS coordinates.';
+        setGpsStatus((prev) => (prev === 'denied' ? 'denied' : 'error'));
+        setGpsError(msg);
+        throw err instanceof Error ? err : new Error(msg);
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (switchTimeoutRef.current) {
+        clearTimeout(switchTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!token || !user || !permission?.granted || capture) {
+      return;
+    }
+    if (autoGpsAttemptedRef.current) {
+      return;
+    }
+    autoGpsAttemptedRef.current = true;
+    void requestAndLockGps().catch(() => {
+      // Status and helper error message are already updated in state
+    });
+  }, [token, user, permission?.granted, capture, requestAndLockGps]);
+
+  function handleFlipCamera() {
+    if (isSwitchingCamera || isCapturing) {
+      return;
+    }
+    setCameraNotice(null);
+    setCaptureError(null);
+
+    const nextFacing: CameraType = facing === 'back' ? 'front' : 'back';
+    lastAttemptedFlipRef.current = nextFacing;
+    setIsSwitchingCamera(true);
+    setFacing(nextFacing);
+
+    if (switchTimeoutRef.current) {
+      clearTimeout(switchTimeoutRef.current);
+    }
+    switchTimeoutRef.current = setTimeout(() => {
+      setIsSwitchingCamera(false);
+    }, 450);
+  }
+
+  function handleCameraMountError() {
+    const failedFlip = lastAttemptedFlipRef.current;
+    if (failedFlip) {
+      lastAttemptedFlipRef.current = null;
+      const fallback: CameraType = failedFlip === 'back' ? 'front' : 'back';
+      setCameraNotice('Only one camera lens is available on this device.');
+      setFacing(fallback);
+    } else {
+      setCameraNotice('Camera stream could not start. Check browser camera permissions.');
+    }
+    setIsSwitchingCamera(false);
+  }
 
   function handleCategorySwitch(next: ListingCategory) {
     setCategory(next);
@@ -184,28 +338,21 @@ export function CameraCapture() {
   }
 
   async function handleCapture() {
-    if (!cameraRef.current || isCapturing) {
+    if (!cameraRef.current || isCapturing || isSwitchingCamera) {
       return;
     }
     setCaptureError(null);
     setIsCapturing(true);
 
     try {
-      const locationPermission = await Location.requestForegroundPermissionsAsync();
-      if (locationPermission.status !== 'granted') {
-        setCaptureError('Location permission is required to lock GPS coordinates at shutter time.');
-        return;
-      }
+      // Invoke requestAndLockGps() synchronously first when coordinates are not yet locked
+      // so browsers immediately trigger the Location permission prompt in the tap gesture.
+      const coords = lockedCoords ?? (await requestAndLockGps());
 
-      const [position, photo] = await Promise.all([
-        Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.High,
-        }),
-        cameraRef.current.takePictureAsync({
-          quality: 0.75,
-          base64: true,
-        }),
-      ]);
+      const photo = await cameraRef.current.takePictureAsync({
+        quality: 0.75,
+        base64: true,
+      });
 
       if (!photo?.uri) {
         setCaptureError('Failed to capture photo from camera.');
@@ -215,8 +362,8 @@ export function CameraCapture() {
       const locked: LockedCapture = Object.freeze({
         uri: photo.uri,
         base64: photo.base64 ?? null,
-        latitude: position.coords.latitude,
-        longitude: position.coords.longitude,
+        latitude: coords.latitude,
+        longitude: coords.longitude,
         capturedAt: new Date().toISOString(),
       });
       setCapture(locked);
@@ -533,12 +680,65 @@ export function CameraCapture() {
   }
 
   return (
-    <View className="gap-4">
-      <View className="h-80 overflow-hidden rounded-2xl border border-[#EADDDD] bg-black sm:h-96">
-        <CameraView ref={cameraRef} style={{ flex: 1 }} facing={facing} />
+    <View className="gap-3.5">
+      {/* Live GPS Status Pill */}
+      <View className="flex-row flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EADDDD] bg-[#FAF6F6] px-3.5 py-2.5">
+        {gpsStatus === 'locked' && lockedCoords ? (
+          <View className="flex-row items-center gap-2">
+            <View className="h-2.5 w-2.5 rounded-full bg-[#16A34A]" />
+            <Text className="text-xs font-bold text-[#A71930]">
+              GPS Locked: {lockedCoords.latitude.toFixed(4)}, {lockedCoords.longitude.toFixed(4)}
+            </Text>
+          </View>
+        ) : (
+          <>
+            <View className="min-w-0 flex-1 flex-row items-center gap-2">
+              <View
+                className={`h-2.5 w-2.5 rounded-full ${
+                  gpsStatus === 'locating' ? 'bg-[#D64550]' : 'bg-[#D97706]'
+                }`}
+              />
+              <Text className="flex-1 text-xs font-semibold text-[#242424]">
+                {gpsStatus === 'locating'
+                  ? 'Acquiring GPS location...'
+                  : gpsStatus === 'denied'
+                    ? 'GPS location permission blocked'
+                    : 'GPS location required to post'}
+              </Text>
+            </View>
+            <Pressable
+              disabled={gpsStatus === 'locating'}
+              onPress={() => void requestAndLockGps().catch(() => {})}
+              className="min-h-[44px] justify-center rounded-xl border border-[#A71930] bg-[#FCEBED] px-3.5 py-2">
+              <Text className="text-xs font-bold text-[#A71930]">
+                {gpsStatus === 'locating' ? 'Locating...' : 'Enable GPS Location'}
+              </Text>
+            </Pressable>
+          </>
+        )}
       </View>
 
-      {captureError && (
+      {gpsError && (
+        <View className="rounded-xl border border-[#F3D0D5] bg-[#FCEBED] px-3.5 py-2.5">
+          <Text className="text-xs font-medium leading-4 text-[#A71930]">{gpsError}</Text>
+        </View>
+      )}
+
+      <View className="h-80 overflow-hidden rounded-2xl border border-[#EADDDD] bg-black sm:h-96">
+        <CameraView
+          key={`camera-${facing}`}
+          ref={cameraRef}
+          style={{ flex: 1 }}
+          facing={facing}
+          onMountError={handleCameraMountError}
+        />
+      </View>
+
+      {cameraNotice && (
+        <Text className="text-center text-xs font-medium text-[#5C5454]">{cameraNotice}</Text>
+      )}
+
+      {captureError && !gpsError && (
         <Text className="text-center text-sm font-medium text-[#D64550]">{captureError}</Text>
       )}
 
@@ -546,15 +746,20 @@ export function CameraCapture() {
         style={{ paddingBottom: Math.max(insets.bottom, 4) }}
         className="flex-row items-center justify-center gap-3">
         <Pressable
-          onPress={() => setFacing((prev) => (prev === 'back' ? 'front' : 'back'))}
-          className="min-h-[44px] items-center justify-center rounded-xl border border-[#EADDDD] bg-white px-4 py-3">
-          <Text className="text-sm font-semibold text-[#242424]">Flip Camera</Text>
+          disabled={isSwitchingCamera || isCapturing}
+          onPress={handleFlipCamera}
+          className={`min-h-[44px] items-center justify-center rounded-xl border border-[#EADDDD] px-4 py-3 ${
+            isSwitchingCamera ? 'bg-[#FAF6F6]' : 'bg-white'
+          }`}>
+          <Text className="text-sm font-semibold text-[#242424]">
+            {facing === 'back' ? 'Flip (Rear)' : 'Flip (Front)'}
+          </Text>
         </Pressable>
         <Pressable
-          disabled={isCapturing}
+          disabled={isCapturing || isSwitchingCamera}
           onPress={() => void handleCapture()}
           className={`min-h-[44px] flex-1 items-center justify-center rounded-xl px-5 py-3 ${
-            isCapturing ? 'bg-[#881326]' : 'bg-[#A71930]'
+            isCapturing || isSwitchingCamera ? 'bg-[#881326]' : 'bg-[#A71930]'
           }`}>
           <Text className="text-sm font-bold text-white">
             {isCapturing ? 'Locking GPS & Capturing...' : 'Capture & Lock GPS'}
