@@ -10,6 +10,7 @@ import sharp from 'sharp';
 import { buildApp, parseCorsOrigin } from '../src/app.js';
 import { buildPgPoolConfig } from '../src/db/pool.js';
 import type { AppEnv } from '../src/env.js';
+import { ListListingsQuerySchema } from '../src/schemas/listing.js';
 import type { QueryableDb } from '../src/services/otp.js';
 import { haversineDistanceMeters, maxStraightLineMetersForWalk } from '../src/utils/campuses.js';
 import { hammingDistance } from '../src/utils/phash.js';
@@ -724,6 +725,7 @@ test('GharKhoj API full MVP + anti-fraud + college commute flow', async () => {
       parseCorsOrigin('https://gharkhoj.vercel.app, http://localhost:8081'),
       ['https://gharkhoj.vercel.app', 'http://localhost:8081'],
     );
+    assert.equal(ListListingsQuerySchema.parse({}).limit, 50);
 
     // Unused helper reference check
     assert.ok(maxStraightLineMetersForWalk(10) > 500);

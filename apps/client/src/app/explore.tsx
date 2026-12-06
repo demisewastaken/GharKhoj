@@ -20,12 +20,13 @@ export default function ExploreMapScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [category, setCategory] = useState<'all' | ListingCategory>('all');
-  const [campus, setCampus] = useState<CampusId | undefined>('pulchowk');
+  const [campus, setCampus] = useState<CampusId | undefined>(undefined);
   const [maxWalkMinutes, setMaxWalkMinutes] = useState<WalkMinutesOption | undefined>(undefined);
   const [listings, setListings] = useState<RoomListing[]>(SAMPLE_LISTINGS);
 
   const filters = useMemo<ListingFilters>(
     () => ({
+      limit: 50,
       ...(category !== 'all' ? { category } : {}),
       ...(campus ? { campus } : {}),
       ...(campus && maxWalkMinutes ? { maxWalkMinutes } : {}),

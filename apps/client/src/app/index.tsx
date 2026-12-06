@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { InstallAppBanner } from '@/components/install-app-banner';
 import { ListingCard } from '@/components/listing-card';
 import {
   type ApiHealthStatus,
@@ -32,7 +33,7 @@ export default function HomeScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [maxBudgetNpr, setMaxBudgetNpr] = useState('');
   const [campus, setCampus] = useState<CampusId | undefined>(undefined);
-  const [maxWalkMinutes, setMaxWalkMinutes] = useState<WalkMinutesOption | undefined>(20);
+  const [maxWalkMinutes, setMaxWalkMinutes] = useState<WalkMinutesOption | undefined>(undefined);
   const [listings, setListings] = useState<RoomListing[]>(SAMPLE_LISTINGS);
   const [usingFallback, setUsingFallback] = useState(true);
 
@@ -43,6 +44,7 @@ export default function HomeScreen() {
   const activeFilters = useMemo<ListingFilters>(() => {
     const parsedMax = maxBudgetNpr.trim() ? parseNprToPaisa(maxBudgetNpr) : null;
     return {
+      limit: 50,
       ...(category !== 'all' ? { category } : {}),
       ...(municipality ? { municipality } : {}),
       ...(parsedMax && parsedMax > 0 ? { maxRentPaisa: parsedMax } : {}),
@@ -107,6 +109,8 @@ export default function HomeScreen() {
               )}
             </View>
           </View>
+
+          <InstallAppBanner />
 
           {/* Top Category Segmented Control */}
           <View className="flex-row rounded-2xl border border-slate-200 bg-white p-1.5 dark:border-slate-800 dark:bg-slate-900">

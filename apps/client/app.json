@@ -21,8 +21,13 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
+      "output": "static",
       "bundler": "metro",
-      "output": "single",
+      "name": "GharKhoj",
+      "shortName": "GharKhoj",
+      "display": "standalone",
+      "themeColor": "#0f172a",
+      "backgroundColor": "#0f172a",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [

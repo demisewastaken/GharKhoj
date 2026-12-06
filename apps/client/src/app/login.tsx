@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { InstallAppBanner } from '@/components/install-app-banner';
 import { useAuth } from '@/lib/auth';
 
 const NEPALI_PHONE_REGEX = /^\+9779[78]\d{8}$/;
@@ -195,6 +196,8 @@ export default function LoginScreen() {
                 Privacy Policy &amp; Data Safety
               </Text>
             </Pressable>
+
+            <InstallAppBanner />
           </View>
         </ScrollView>
       </View>
@@ -311,6 +314,8 @@ export default function LoginScreen() {
               Privacy Policy &amp; Data Safety
             </Text>
           </Pressable>
+
+          <InstallAppBanner />
         </View>
       </ScrollView>
     </View>

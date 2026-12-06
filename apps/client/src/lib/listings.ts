@@ -40,6 +40,7 @@ export interface ListingFilters {
   q?: string;
   campus?: CampusId;
   maxWalkMinutes?: WalkMinutesOption;
+  limit?: number;
 }
 
 export interface ApiHealthStatus {
@@ -190,6 +191,7 @@ export async function fetchApiHealth(): Promise<ApiHealthStatus | null> {
 
 export async function fetchListings(filters: ListingFilters = {}): Promise<RoomListing[]> {
   const params = new URLSearchParams();
+  params.set('limit', String(filters.limit ?? 50));
   if (filters.category) params.set('category', filters.category);
   if (filters.municipality) params.set('municipality', filters.municipality);
   if (filters.maxRentPaisa !== undefined) params.set('maxRentPaisa', String(filters.maxRentPaisa));
@@ -200,7 +202,7 @@ export async function fetchListings(filters: ListingFilters = {}): Promise<RoomL
   }
 
   const query = params.toString();
-  const response = await fetch(`${API_BASE_URL}/api/v1/listings${query ? `?${query}` : ''}`);
+  const response = await fetch(`${API_BASE_URL}/api/v1/listings?${query}`);
   if (!response.ok) {
     throw new Error(`Failed to load listings (${response.status})`);
   }

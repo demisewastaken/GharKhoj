@@ -62,7 +62,7 @@ export const ListListingsQuerySchema = z.object({
     .int()
     .refine((v) => v === 10 || v === 20 || v === 30, 'maxWalkMinutes must be 10, 20, or 30')
     .optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(20),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
   offset: z.coerce.number().int().min(0).default(0),
 });
 

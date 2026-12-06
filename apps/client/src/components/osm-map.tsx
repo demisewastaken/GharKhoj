@@ -1,10 +1,15 @@
-import { Camera, Map, Marker } from '@maplibre/maplibre-react-native';
+import { Camera, Map, Marker, type StyleSpecification } from '@maplibre/maplibre-react-native';
+import { useState } from 'react';
 import { Pressable, Text } from 'react-native';
 
 import { getCampusLabel } from '@/lib/listings';
 import { formatPaisaToNpr } from '@/lib/money';
 
-import { OSM_MAP_STYLE, type OsmMapProps } from './osm-map.types';
+import {
+  OSM_RASTER_FALLBACK_STYLE,
+  type OsmMapProps,
+  VECTOR_MAP_STYLE_URL,
+} from './osm-map.types';
 
 export function OsmMap({
   listings,
@@ -15,10 +20,18 @@ export function OsmMap({
   zoom = 12,
 }: OsmMapProps) {
   const campusLabel = getCampusLabel(selectedCampus);
+  const [mapStyle, setMapStyle] = useState<string | StyleSpecification>(VECTOR_MAP_STYLE_URL);
 
   return (
     <Pressable className="flex-1 overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800">
-      <Map mapStyle={OSM_MAP_STYLE} style={{ flex: 1 }}>
+      <Map
+        mapStyle={mapStyle}
+        style={{ flex: 1 }}
+        onDidFailLoadingMap={() => {
+          if (mapStyle === VECTOR_MAP_STYLE_URL) {
+            setMapStyle(OSM_RASTER_FALLBACK_STYLE);
+          }
+        }}>
         <Camera
           initialViewState={{
             center: [centerLng, centerLat],
