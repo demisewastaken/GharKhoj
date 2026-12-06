@@ -21,7 +21,7 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "output": "static",
+      "output": "single",
       "bundler": "metro",
       "name": "GharKhoj",
       "shortName": "GharKhoj",

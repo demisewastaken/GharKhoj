@@ -1,6 +1,7 @@
 import '../global.css';
 
 import { DefaultTheme, ThemeProvider, usePathname, useRootNavigationState, useRouter } from 'expo-router';
+import Head from 'expo-router/head';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
@@ -66,6 +67,16 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
+      <Head>
+        <meta
+          name="viewport"
+          content="width=device-width, initial-scale=1, viewport-fit=cover"
+        />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <meta name="apple-mobile-web-app-title" content="GharKhoj" />
+        <meta name="theme-color" content="#A71930" />
+      </Head>
       <AuthProvider>
         <ApiHealthProvider>
           <ThemeProvider value={GharKhojLightTheme}>
