@@ -83,9 +83,12 @@ export default function CaptureScreen() {
           paddingBottom: 110,
         }}>
         <View
+          className="mx-auto w-full max-w-[760px]"
           style={{
             width: '100%',
-            maxWidth: 576,
+            maxWidth: 760,
+            alignSelf: 'center',
+            zIndex: 1,
             gap: 20,
             borderRadius: 16,
             borderWidth: 1,

@@ -162,16 +162,19 @@ export default function LoginScreen() {
         <TempleSkylineBackdrop />
         <ScrollView style={{ flex: 1, zIndex: 1 }} contentContainerStyle={scrollContentStyle}>
           <View
-            style={{
-              width: '100%',
-              maxWidth: 448,
-              gap: 20,
-              borderRadius: 16,
-              borderWidth: 1,
-              borderColor: '#EADDDD',
-              backgroundColor: '#FFFFFF',
-              padding: isMobile ? 20 : 24,
-            }}>
+            className="mx-auto w-full max-w-[760px]"
+            style={{ width: '100%', maxWidth: 760, alignSelf: 'center', zIndex: 1, alignItems: 'center' }}>
+            <View
+              style={{
+                width: '100%',
+                maxWidth: 480,
+                gap: 20,
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: '#EADDDD',
+                backgroundColor: '#FFFFFF',
+                padding: isMobile ? 20 : 24,
+              }}>
             <View style={{ gap: 6 }}>
               <View
                 style={{
@@ -340,6 +343,7 @@ export default function LoginScreen() {
             </Pressable>
 
             <InstallAppBanner />
+            </View>
           </View>
         </ScrollView>
       </View>
@@ -357,16 +361,19 @@ export default function LoginScreen() {
       <TempleSkylineBackdrop />
       <ScrollView style={{ flex: 1, zIndex: 1 }} contentContainerStyle={scrollContentStyle}>
         <View
-          style={{
-            width: '100%',
-            maxWidth: 448,
-            gap: 20,
-            borderRadius: 16,
-            borderWidth: 1,
-            borderColor: '#EADDDD',
-            backgroundColor: '#FFFFFF',
-            padding: isMobile ? 20 : 28,
-          }}>
+          className="mx-auto w-full max-w-[760px]"
+          style={{ width: '100%', maxWidth: 760, alignSelf: 'center', zIndex: 1, alignItems: 'center' }}>
+          <View
+            style={{
+              width: '100%',
+              maxWidth: 480,
+              gap: 20,
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: '#EADDDD',
+              backgroundColor: '#FFFFFF',
+              padding: isMobile ? 20 : 28,
+            }}>
           <View style={{ gap: 6 }}>
             <BrandLogoPlaceholder size="md" />
             <Text
@@ -585,6 +592,7 @@ export default function LoginScreen() {
           </Pressable>
 
           <InstallAppBanner />
+          </View>
         </View>
       </ScrollView>
     </View>

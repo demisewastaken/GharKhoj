@@ -107,7 +107,9 @@ export default function MyListingsScreen() {
           paddingTop: Platform.OS === 'web' ? (isMobile ? 80 : 96) : 16,
           paddingBottom: 110,
         }}>
-        <View style={{ width: '100%', maxWidth: 768, gap: 16 }}>
+        <View
+          className="mx-auto w-full max-w-[760px]"
+          style={{ width: '100%', maxWidth: 760, alignSelf: 'center', zIndex: 1, gap: 16 }}>
           <View
             style={{
               flexDirection: 'row',
