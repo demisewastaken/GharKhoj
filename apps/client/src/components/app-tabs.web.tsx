@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BrandLogoPlaceholder } from '@/components/brand-logo-placeholder';
 import { NavIcon, type NavTabId } from '@/components/nav-icon';
 import { useApiHealth } from '@/lib/api-health';
-import { useAuth } from '@/lib/auth';
+import { getNavAccountLabel, useAuth } from '@/lib/auth';
 
 type NavHref = '/' | '/explore' | '/capture' | '/my-listings' | '/login';
 
@@ -83,6 +83,7 @@ export default function AppTabs() {
           {NAV_ITEMS.map((item) => {
             const active = isActiveRoute(item.href);
             const showDot = item.id === 'login' && Boolean(user);
+            const label = item.id === 'login' ? getNavAccountLabel(user) : item.label;
             return (
               <Pressable
                 key={item.id}
@@ -103,7 +104,7 @@ export default function AppTabs() {
                     className={`mt-0.5 text-[10px] ${
                       active ? 'font-bold text-[#A71930]' : 'font-medium text-[#5C5454]'
                     }`}>
-                    {item.label}
+                    {label}
                   </Text>
                 </View>
               </Pressable>
@@ -130,14 +131,26 @@ export default function AppTabs() {
         <View className="flex-row flex-wrap items-center gap-1">
           {NAV_ITEMS.map((item) => {
             const active = isActiveRoute(item.href);
-            const label = item.id === 'login' && user ? user.maskedPhone : item.label;
+            const label = item.id === 'login' ? getNavAccountLabel(user) : item.label;
+            const showUserBadge = item.id === 'login' && Boolean(user);
             return (
               <Pressable key={item.id} onPress={() => navigateTab(item.href)}>
                 <View
-                  className={`min-h-[44px] justify-center rounded-full px-4 py-2 ${
+                  className={`min-h-[44px] flex-row items-center justify-center gap-1.5 rounded-full px-4 py-2 ${
                     active ? 'bg-[#A71930]' : 'bg-transparent'
                   }`}>
+                  {showUserBadge && (
+                    <View
+                      style={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: 4,
+                        backgroundColor: active ? '#FCEBED' : '#A71930',
+                      }}
+                    />
+                  )}
                   <Text
+                    numberOfLines={1}
                     className={`text-sm font-semibold ${
                       active ? 'text-white' : 'text-[#242424]'
                     }`}>

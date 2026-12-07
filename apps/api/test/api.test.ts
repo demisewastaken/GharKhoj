@@ -89,6 +89,7 @@ class InMemoryDb implements QueryableDb {
 
     if (
       sql.startsWith('ALTER TABLE listings ADD COLUMN IF NOT EXISTS') ||
+      sql.startsWith('ALTER TABLE users ADD COLUMN IF NOT EXISTS') ||
       sql.startsWith('CREATE TABLE IF NOT EXISTS media_blobs')
     ) {
       return { rows: [], rowCount: 0, command: 'DDL', oid: 0, fields: [] };
@@ -192,6 +193,21 @@ class InMemoryDb implements QueryableDb {
         user.full_name = fullName;
       }
       return { rows: [user as unknown as R], rowCount: 1, command: 'INSERT', oid: 0, fields: [] };
+    }
+
+    if (sql.startsWith('UPDATE users SET full_name = $1 WHERE id = $2')) {
+      const [fullName, id] = values as [string, string];
+      const user = this.users.find((u) => u.id === id);
+      if (user) {
+        user.full_name = fullName;
+      }
+      return {
+        rows: (user ? [user] : []) as unknown as R[],
+        rowCount: user ? 1 : 0,
+        command: 'UPDATE',
+        oid: 0,
+        fields: [],
+      };
     }
 
     if (sql.startsWith('SELECT id, phone_e164, full_name, created_at FROM users')) {
@@ -640,6 +656,34 @@ test('GharKhoj API full MVP + anti-fraud + college commute flow', async () => {
     assert.equal(verify1.statusCode, 200);
     const owner1Token = verify1.json().token as string;
     assert.equal(verify1.json().user.maskedPhone, '98********');
+    assert.equal(verify1.json().user.phoneMasked, '98********');
+    assert.equal(verify1.json().user.fullName, 'Owner One');
+
+    const meBeforePatch = await app.inject({
+      method: 'GET',
+      url: '/api/v1/auth/me',
+      headers: { authorization: `Bearer ${owner1Token}` },
+    });
+    assert.equal(meBeforePatch.statusCode, 200);
+    assert.equal(meBeforePatch.json().fullName, 'Owner One');
+
+    const patchNameRes = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/auth/me',
+      headers: { authorization: `Bearer ${owner1Token}` },
+      payload: { fullName: 'Aarav Shrestha' },
+    });
+    assert.equal(patchNameRes.statusCode, 200);
+    assert.equal(patchNameRes.json().user.fullName, 'Aarav Shrestha');
+    assert.equal(patchNameRes.json().user.phoneMasked, '98********');
+
+    const meAfterPatch = await app.inject({
+      method: 'GET',
+      url: '/api/v1/auth/me',
+      headers: { authorization: `Bearer ${owner1Token}` },
+    });
+    assert.equal(meAfterPatch.statusCode, 200);
+    assert.equal(meAfterPatch.json().fullName, 'Aarav Shrestha');
 
     // 4. Create listing near Pulchowk Campus with 3 distinct live photos + reject >5 or duplicate shots
     const gradientPhotoBase64 = await createPatternImageBase64('gradient');

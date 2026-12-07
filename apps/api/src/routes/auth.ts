@@ -6,6 +6,8 @@ import { createRequireAuth } from '../plugins/auth.js';
 import {
   RequestOtpBodySchema,
   RequestOtpResponseSchema,
+  UpdateProfileBodySchema,
+  UpdateProfileResponseSchema,
   UserProfileSchema,
   VerifyOtpBodySchema,
   VerifyOtpResponseSchema,
@@ -33,6 +35,19 @@ const DeleteAccountResponseSchema = z.object({
   deleted: z.literal(true),
   userId: z.string().uuid(),
 });
+
+function serializeUserProfile(user: UserRecord) {
+  const masked = maskPhone(user.phone_e164);
+  return {
+    id: user.id,
+    phoneE164: user.phone_e164,
+    maskedPhone: masked,
+    phoneMasked: masked,
+    fullName: user.full_name,
+    createdAt:
+      user.created_at instanceof Date ? user.created_at.toISOString() : String(user.created_at),
+  };
+}
 
 export interface OtpCooldownRedisClient {
   ttl: (key: string) => Promise<number>;
@@ -192,16 +207,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps): FastifyPluginAsync {
 
           return {
             token,
-            user: {
-              id: user.id,
-              phoneE164: user.phone_e164,
-              maskedPhone: maskPhone(user.phone_e164),
-              fullName: user.full_name,
-              createdAt:
-                user.created_at instanceof Date
-                  ? user.created_at.toISOString()
-                  : String(user.created_at),
-            },
+            user: serializeUserProfile(user),
           };
         } catch (err) {
           if (err instanceof OtpVerificationError) {
@@ -245,13 +251,45 @@ export function createAuthRoutes(deps: AuthRoutesDeps): FastifyPluginAsync {
           return reply.code(404).send({ error: 'User not found' });
         }
 
+        return serializeUserProfile(user);
+      },
+    );
+
+    app.patch(
+      '/auth/me',
+      {
+        preHandler: requireAuth,
+        schema: {
+          body: UpdateProfileBodySchema,
+          response: {
+            200: UpdateProfileResponseSchema,
+            401: ErrorResponseSchema,
+            404: ErrorResponseSchema,
+          },
+        },
+      },
+      async (request, reply) => {
+        const authUser = request.user;
+        if (!authUser) {
+          return reply.code(401).send({ error: 'Unauthorized' });
+        }
+
+        const { fullName } = request.body;
+        const result = await deps.db.query<UserRecord>(
+          `UPDATE users
+           SET full_name = $1
+           WHERE id = $2
+           RETURNING id, phone_e164, full_name, created_at`,
+          [fullName, authUser.id],
+        );
+
+        const updated = result.rows[0];
+        if (!updated) {
+          return reply.code(404).send({ error: 'User not found' });
+        }
+
         return {
-          id: user.id,
-          phoneE164: user.phone_e164,
-          maskedPhone: maskPhone(user.phone_e164),
-          fullName: user.full_name,
-          createdAt:
-            user.created_at instanceof Date ? user.created_at.toISOString() : String(user.created_at),
+          user: serializeUserProfile(updated),
         };
       },
     );

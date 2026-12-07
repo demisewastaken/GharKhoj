@@ -33,15 +33,24 @@ export const RequestOtpResponseSchema = z.object({
 export const VerifyOtpBodySchema = z.object({
   phoneE164: NepaliPhoneSchema,
   code: z.string().trim().regex(/^\d{6}$/, 'OTP code must be 6 digits'),
-  fullName: z.string().trim().min(2).max(120).optional(),
+  fullName: z.string().trim().min(2).max(60).optional(),
+});
+
+export const UpdateProfileBodySchema = z.object({
+  fullName: z.string().trim().min(2).max(60),
 });
 
 export const UserProfileSchema = z.object({
   id: z.string().uuid(),
   phoneE164: NepaliPhoneOutputSchema,
   maskedPhone: z.string(),
+  phoneMasked: z.string().optional(),
   fullName: z.string().nullable(),
   createdAt: z.string(),
+});
+
+export const UpdateProfileResponseSchema = z.object({
+  user: UserProfileSchema,
 });
 
 export const VerifyOtpResponseSchema = z.object({

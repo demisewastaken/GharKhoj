@@ -44,6 +44,7 @@ export interface DatabaseHealthResult {
 }
 
 export async function ensureListingsSchema(pool: QueryableDb): Promise<void> {
+  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS full_name TEXT`);
   await pool.query(
     `ALTER TABLE listings ADD COLUMN IF NOT EXISTS details JSONB NOT NULL DEFAULT '{}'::jsonb`,
   );

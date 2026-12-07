@@ -7,6 +7,7 @@ export interface AuthUserProfile {
   id: string;
   phoneE164: string;
   maskedPhone: string;
+  phoneMasked?: string;
   fullName: string | null;
   createdAt: string;
 }
@@ -39,6 +40,7 @@ interface AuthContextValue {
   isHydrating: boolean;
   requestOtp: (phoneE164: string) => Promise<RequestOtpResult>;
   verifyOtp: (phoneE164: string, code: string, fullName?: string) => Promise<AuthUserProfile>;
+  updateProfileName: (fullName: string) => Promise<AuthUserProfile>;
   logout: () => Promise<void>;
   deleteAccount: () => Promise<void>;
 }
@@ -47,6 +49,24 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 const TOKEN_STORAGE_KEY = 'gharkhoj_auth_token';
 const USER_STORAGE_KEY = 'gharkhoj_auth_user';
+
+/**
+ * Returns the concise navbar / bottom-tab label for the Account/Profile tab.
+ * Never exposes a masked phone string in navigation UI.
+ */
+export function getNavAccountLabel(user: AuthUserProfile | null): string {
+  if (!user) {
+    return 'Account';
+  }
+  const firstName = user.fullName?.trim().split(/\s+/)[0] ?? '';
+  if (!firstName) {
+    return 'Profile';
+  }
+  if (firstName.length > 14) {
+    return `${firstName.slice(0, 13)}…`;
+  }
+  return firstName;
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
@@ -84,7 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setToken(storedToken);
           setUser(JSON.parse(storedUserRaw) as AuthUserProfile);
 
-          // Validate session against API; clear stale token cleanly if unauthorized/deleted
+          // Validate session & hydrate fresh fullName from API
           try {
             const meRes = await fetch(`${API_BASE_URL}/api/v1/auth/me`, {
               headers: { Authorization: `Bearer ${storedToken}` },
@@ -170,6 +190,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return body.user;
   }
 
+  async function updateProfileName(fullName: string): Promise<AuthUserProfile> {
+    if (!token) {
+      throw new Error('Sign in first to update your profile name.');
+    }
+    const trimmed = fullName.trim();
+    if (trimmed.length < 2 || trimmed.length > 60) {
+      throw new Error('Display name must be between 2 and 60 characters.');
+    }
+
+    const response = await fetch(`${API_BASE_URL}/api/v1/auth/me`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ fullName: trimmed }),
+    });
+    if (response.status === 401) {
+      await logout();
+      throw new Error('Your session expired. Please verify your phone again.');
+    }
+    const body = (await response.json().catch(() => ({}))) as {
+      user?: AuthUserProfile;
+      error?: string;
+      message?: string;
+    };
+    if (!response.ok || !body.user) {
+      throw new Error(body.message ?? body.error ?? `Profile update failed (${response.status})`);
+    }
+
+    await setStoredItem(USER_STORAGE_KEY, JSON.stringify(body.user));
+    setUser(body.user);
+    return body.user;
+  }
+
   async function deleteAccount() {
     if (!token) {
       return;
@@ -193,7 +248,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ token, user, isHydrating, requestOtp, verifyOtp, logout, deleteAccount }}>
+      value={{
+        token,
+        user,
+        isHydrating,
+        requestOtp,
+        verifyOtp,
+        updateProfileName,
+        logout,
+        deleteAccount,
+      }}>
       {children}
     </AuthContext.Provider>
   );

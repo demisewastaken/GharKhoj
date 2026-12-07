@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { NavIcon, type NavTabId } from '@/components/nav-icon';
-import { useAuth } from '@/lib/auth';
+import { getNavAccountLabel, useAuth } from '@/lib/auth';
 
 const TAB_ITEMS: ReadonlyArray<{ id: NavTabId; label: string }> = [
   { id: 'index', label: 'Listings' },
@@ -35,6 +35,7 @@ function NativeBottomTabBar({ state, emitter, navigateToTab }: BottomTabBarProps
         const active = currentRouteName === item.id;
         const route = state.routes.find((r) => r.name === item.id);
         const showDot = item.id === 'login' && Boolean(user);
+        const label = item.id === 'login' ? getNavAccountLabel(user) : item.label;
 
         return (
           <Pressable
@@ -94,7 +95,7 @@ function NativeBottomTabBar({ state, emitter, navigateToTab }: BottomTabBarProps
                   fontWeight: active ? '700' : '500',
                   color: active ? '#A71930' : '#5C5454',
                 }}>
-                {item.label}
+                {label}
               </Text>
             </View>
           </Pressable>
