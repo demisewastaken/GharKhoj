@@ -229,10 +229,10 @@ export default function ListingDetailScreen() {
           flex: 1,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: '#FAF6F6',
+          backgroundColor: '#FFF5F5',
           paddingTop: rootTopPad,
         }}
-        className="flex-1 items-center justify-center bg-[#FAF6F6]">
+        className="flex-1 items-center justify-center bg-[#FFF5F5]">
         <Text style={{ fontSize: 14, color: '#5C5454' }} className="text-sm text-[#5C5454]">
           Loading listing...
         </Text>
@@ -248,11 +248,11 @@ export default function ListingDetailScreen() {
           alignItems: 'center',
           justifyContent: 'center',
           gap: 16,
-          backgroundColor: '#FAF6F6',
+          backgroundColor: '#FFF5F5',
           paddingHorizontal: 24,
           paddingTop: rootTopPad,
         }}
-        className="flex-1 items-center justify-center gap-4 bg-[#FAF6F6] px-6">
+        className="flex-1 items-center justify-center gap-4 bg-[#FFF5F5] px-6">
         <Text
           style={{ fontSize: 16, fontWeight: '600', color: '#242424' }}
           className="text-base font-semibold text-[#242424]">
@@ -297,7 +297,7 @@ export default function ListingDetailScreen() {
   const galleryHeight = isMobile ? 240 : 320;
 
   return (
-    <View style={{ flex: 1, backgroundColor: '#FAF6F6', paddingTop: rootTopPad }}>
+    <View style={{ flex: 1, backgroundColor: '#FFF5F5', paddingTop: rootTopPad }}>
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{

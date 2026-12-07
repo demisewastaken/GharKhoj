@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
+  Image,
   Platform,
   Pressable,
   ScrollView,
@@ -30,59 +31,6 @@ import {
 import { parseNprToPaisa } from '@/lib/money';
 
 type CategoryFilter = 'all' | ListingCategory;
-
-function HeroMountainSilhouette({ compact }: { compact: boolean }) {
-  return (
-    <View
-      pointerEvents="none"
-      style={{
-        position: 'absolute',
-        right: 0,
-        top: 0,
-        bottom: 0,
-        width: compact ? 176 : 288,
-        overflow: 'hidden',
-        opacity: 0.85,
-      }}>
-      <View
-        style={{
-          position: 'absolute',
-          right: compact ? -44 : -28,
-          bottom: compact ? -78 : -68,
-          width: compact ? 150 : 210,
-          height: compact ? 150 : 210,
-          backgroundColor: '#F7DADE',
-          transform: [{ rotate: '45deg' }],
-          borderRadius: 12,
-        }}
-      />
-      <View
-        style={{
-          position: 'absolute',
-          right: compact ? 36 : 76,
-          bottom: compact ? -92 : -86,
-          width: compact ? 130 : 170,
-          height: compact ? 130 : 170,
-          backgroundColor: '#FBE5E8',
-          transform: [{ rotate: '45deg' }],
-          borderRadius: 10,
-        }}
-      />
-      <View
-        style={{
-          position: 'absolute',
-          right: compact ? -68 : -64,
-          bottom: compact ? -98 : -96,
-          width: compact ? 120 : 160,
-          height: compact ? 120 : 160,
-          backgroundColor: '#F2C7CE',
-          transform: [{ rotate: '45deg' }],
-          borderRadius: 10,
-        }}
-      />
-    </View>
-  );
-}
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -145,9 +93,9 @@ export default function HomeScreen() {
   const heroGradientStyle =
     Platform.OS === 'web'
       ? ({
-          backgroundImage: 'linear-gradient(120deg, #FFFFFF 0%, #FFF9FA 52%, #FCEBED 100%)',
+          backgroundImage: 'linear-gradient(120deg, #FFFFFF 0%, #FFF5F5 55%, #FCEBED 100%)',
         } as object)
-      : { backgroundColor: '#FFF9FA' };
+      : { backgroundColor: '#FFF5F5' };
 
   const chipStyle = (selected: boolean) => ({
     minHeight: 44,
@@ -256,7 +204,7 @@ export default function HomeScreen() {
     <View
       style={{
         flex: 1,
-        backgroundColor: '#FAF6F6',
+        backgroundColor: '#FFF5F5',
         paddingTop: Platform.OS === 'web' ? insets.top : 0,
       }}>
       <ScrollView
@@ -277,13 +225,26 @@ export default function HomeScreen() {
                 borderRadius: 16,
                 borderWidth: 1,
                 borderColor: '#EADDDD',
-                backgroundColor: '#FFFFFF',
+                backgroundColor: '#FFF5F5',
                 padding: isMobile ? 16 : 28,
               },
               heroGradientStyle,
             ]}>
-            <HeroMountainSilhouette compact={isMobile} />
-            <View style={{ position: 'relative', zIndex: 10, maxWidth: 576 }}>
+            <Image
+              source={require('../../assets/images/ghar_khoj_mountain_panorama.png')}
+              resizeMode="contain"
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                right: isMobile ? -12 : 0,
+                bottom: isMobile ? -6 : -4,
+                width: isMobile ? 320 : 540,
+                height: isMobile ? 108 : 180,
+                opacity: 0.35,
+                zIndex: 0,
+              }}
+            />
+            <View style={{ position: 'relative', zIndex: 1, maxWidth: 576 }}>
               <Text
                 style={{
                   fontSize: isMobile ? 30 : 44,

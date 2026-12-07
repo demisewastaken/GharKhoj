@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { TempleSkylineBackdrop } from '@/components/temple-skyline-backdrop';
 import { useAuth } from '@/lib/auth';
 import { getListingImageSource } from '@/lib/listing-placeholders';
 import {
@@ -92,12 +93,14 @@ export default function MyListingsScreen() {
   return (
     <View
       style={{
+        position: 'relative',
         flex: 1,
-        backgroundColor: '#FAF6F6',
+        backgroundColor: '#FFF5F5',
         paddingTop: Platform.OS === 'web' ? insets.top : 0,
       }}>
+      <TempleSkylineBackdrop />
       <ScrollView
-        style={{ flex: 1 }}
+        style={{ flex: 1, zIndex: 1 }}
         contentContainerStyle={{
           alignItems: 'center',
           paddingHorizontal: 14,

@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OsmMap } from '@/components/osm-map';
 import type { MapFocusCoords } from '@/components/osm-map.types';
+import { TempleSkylineBackdrop } from '@/components/temple-skyline-backdrop';
 import { useApiHealth } from '@/lib/api-health';
 import {
   CAMPUSES,
@@ -216,12 +217,14 @@ export default function ExploreMapScreen() {
   return (
     <View
       style={{
+        position: 'relative',
         flex: 1,
-        backgroundColor: '#FAF6F6',
+        backgroundColor: '#FFF5F5',
         paddingTop: Platform.OS === 'web' ? insets.top : 0,
       }}>
+      <TempleSkylineBackdrop />
       <ScrollView
-        style={{ flex: 1 }}
+        style={{ flex: 1, zIndex: 1 }}
         nestedScrollEnabled
         contentContainerStyle={{
           flexGrow: 1,

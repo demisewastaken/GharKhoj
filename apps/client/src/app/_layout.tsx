@@ -90,14 +90,14 @@ export default function RootLayout() {
           <ThemeProvider value={GharKhojLightTheme}>
             <StatusBar style="dark" />
             {Platform.OS === 'web' ? (
-              <View style={{ flex: 1, backgroundColor: '#FAF6F6' }} className="flex-1 bg-[#FAF6F6]">
+              <View style={{ flex: 1, backgroundColor: '#FFF5F5' }} className="flex-1 bg-[#FFF5F5]">
                 <Stack screenOptions={{ headerShown: false, animation: 'none' }} />
                 <AppTabs />
               </View>
             ) : (
               <SafeAreaView
                 edges={['top']}
-                style={{ flex: 1, backgroundColor: '#FAF6F6' }}>
+                style={{ flex: 1, backgroundColor: '#FFF5F5' }}>
                 <AppTabs />
               </SafeAreaView>
             )}

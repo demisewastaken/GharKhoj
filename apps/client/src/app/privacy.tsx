@@ -12,7 +12,7 @@ export default function PrivacyPolicyScreen() {
     <View
       style={{
         flex: 1,
-        backgroundColor: '#FAF6F6',
+        backgroundColor: '#FFF5F5',
         paddingTop: Platform.OS === 'web' ? insets.top : 0,
       }}>
       <ScrollView

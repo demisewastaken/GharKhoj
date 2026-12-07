@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BrandLogoPlaceholder } from '@/components/brand-logo-placeholder';
 import { InstallAppBanner } from '@/components/install-app-banner';
+import { TempleSkylineBackdrop } from '@/components/temple-skyline-backdrop';
 import { OtpRequestError, useAuth } from '@/lib/auth';
 
 const NEPALI_PHONE_REGEX = /^\+9779[78]\d{8}$/;
@@ -153,11 +154,13 @@ export default function LoginScreen() {
     return (
       <View
         style={{
+          position: 'relative',
           flex: 1,
-          backgroundColor: '#FAF6F6',
+          backgroundColor: '#FFF5F5',
           paddingTop: Platform.OS === 'web' ? insets.top : 0,
         }}>
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={scrollContentStyle}>
+        <TempleSkylineBackdrop />
+        <ScrollView style={{ flex: 1, zIndex: 1 }} contentContainerStyle={scrollContentStyle}>
           <View
             style={{
               width: '100%',
@@ -346,11 +349,13 @@ export default function LoginScreen() {
   return (
     <View
       style={{
+        position: 'relative',
         flex: 1,
-        backgroundColor: '#FAF6F6',
+        backgroundColor: '#FFF5F5',
         paddingTop: Platform.OS === 'web' ? insets.top : 0,
       }}>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={scrollContentStyle}>
+      <TempleSkylineBackdrop />
+      <ScrollView style={{ flex: 1, zIndex: 1 }} contentContainerStyle={scrollContentStyle}>
         <View
           style={{
             width: '100%',
@@ -364,16 +369,6 @@ export default function LoginScreen() {
           }}>
           <View style={{ gap: 6 }}>
             <BrandLogoPlaceholder size="md" />
-            <Text
-              style={{
-                marginTop: 4,
-                fontSize: 11,
-                fontWeight: '700',
-                letterSpacing: 1.1,
-                color: '#A71930',
-              }}>
-              FIND YOUR PLACE. FIND YOUR HOME.
-            </Text>
             <Text style={{ marginTop: 8, fontSize: 18, fontWeight: '700', color: '#242424' }}>
               Verify Phone via WhatsApp
             </Text>

@@ -2,6 +2,7 @@ import { Platform, ScrollView, Text, useWindowDimensions, View } from 'react-nat
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CameraCapture } from '@/components/camera-capture';
+import { TempleSkylineBackdrop } from '@/components/temple-skyline-backdrop';
 
 function ShieldPhoneBadge() {
   return (
@@ -68,48 +69,13 @@ export default function CaptureScreen() {
       style={{
         position: 'relative',
         flex: 1,
-        backgroundColor: '#FAF6F6',
+        backgroundColor: '#FFF5F5',
         paddingTop: Platform.OS === 'web' ? insets.top : 0,
       }}>
-      <View
-        pointerEvents="none"
-        style={{
-          position: 'absolute',
-          right: 0,
-          bottom: 0,
-          width: 288,
-          height: 176,
-          overflow: 'hidden',
-          opacity: 0.75,
-        }}>
-        <View
-          style={{
-            position: 'absolute',
-            right: -20,
-            bottom: -72,
-            width: 180,
-            height: 180,
-            backgroundColor: '#F7DADE',
-            transform: [{ rotate: '45deg' }],
-            borderRadius: 12,
-          }}
-        />
-        <View
-          style={{
-            position: 'absolute',
-            right: 84,
-            bottom: -92,
-            width: 150,
-            height: 150,
-            backgroundColor: '#FCEBED',
-            transform: [{ rotate: '45deg' }],
-            borderRadius: 10,
-          }}
-        />
-      </View>
+      <TempleSkylineBackdrop />
 
       <ScrollView
-        style={{ flex: 1 }}
+        style={{ flex: 1, zIndex: 1 }}
         contentContainerStyle={{
           alignItems: 'center',
           paddingHorizontal: 14,
