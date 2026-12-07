@@ -22,10 +22,12 @@ export const RequestOtpBodySchema = z.object({
 
 export const RequestOtpResponseSchema = z.object({
   ok: z.literal(true),
-  delivery: z.enum(['whatsapp', 'dev']),
+  delivery: z.enum(['whatsapp', 'dev', 'demo']),
+  deliveryMode: z.enum(['whatsapp', 'demo']).optional(),
   expiresInSeconds: z.number().int().positive(),
   retryAfterSeconds: z.number().int().positive(),
   devOtp: z.string().length(6).optional(),
+  demoOtp: z.string().length(6).optional(),
 });
 
 export const VerifyOtpBodySchema = z.object({

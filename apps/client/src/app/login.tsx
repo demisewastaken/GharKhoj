@@ -43,7 +43,7 @@ export default function LoginScreen() {
   const [fullName, setFullName] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
-  const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
+  const [sandboxOtpNotice, setSandboxOtpNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -75,7 +75,13 @@ export default function LoginScreen() {
       setPhoneInput(normalized);
       setOtpSent(true);
       setCooldownSeconds(result.retryAfterSeconds ?? 60);
-      setDevOtpHint(result.devOtp ?? null);
+      if (result.deliveryMode === 'demo' && result.demoOtp) {
+        setSandboxOtpNotice(`Sandbox OTP (WhatsApp API unconfigured): ${result.demoOtp}`);
+      } else if (result.devOtp) {
+        setSandboxOtpNotice(`Sandbox OTP (WhatsApp API unconfigured): ${result.devOtp}`);
+      } else {
+        setSandboxOtpNotice(null);
+      }
     } catch (err) {
       if (err instanceof OtpRequestError && err.status === 429 && err.retryAfterSeconds) {
         setCooldownSeconds(err.retryAfterSeconds);
@@ -99,7 +105,7 @@ export default function LoginScreen() {
     try {
       await verifyOtp(normalized, otpCode.trim(), fullName);
       setOtpCode('');
-      setDevOtpHint(null);
+      setSandboxOtpNotice(null);
       setCooldownSeconds(0);
       router.push('/');
     } catch (err) {
@@ -455,7 +461,7 @@ export default function LoginScreen() {
             </Pressable>
           ) : (
             <View style={{ gap: 16 }}>
-              {devOtpHint && (
+              {sandboxOtpNotice && (
                 <View
                   style={{
                     borderRadius: 12,
@@ -465,7 +471,7 @@ export default function LoginScreen() {
                     padding: 12,
                   }}>
                   <Text style={{ fontSize: 12, fontWeight: '600', color: '#A71930' }}>
-                    Dev Mode OTP: {devOtpHint}
+                    {sandboxOtpNotice}
                   </Text>
                 </View>
               )}

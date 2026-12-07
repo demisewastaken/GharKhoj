@@ -24,9 +24,11 @@ interface OtpRow {
 }
 
 export interface OtpDispatchResult {
-  delivery: 'whatsapp' | 'dev';
+  delivery: 'whatsapp' | 'dev' | 'demo';
+  deliveryMode: 'whatsapp' | 'demo';
   expiresInSeconds: number;
   devOtp?: string;
+  demoOtp?: string;
 }
 
 export interface OtpConfig {
@@ -72,7 +74,15 @@ export class OtpService {
   }
 
   async requestOtp(phoneE164: string): Promise<OtpDispatchResult> {
-    const code = crypto.randomInt(100000, 1000000).toString();
+    const configuredDemoOtp = process.env.DEMO_OTP_CODE?.trim();
+    const token = this.config.whatsappAccessToken?.trim();
+    const phoneNumberId = this.config.whatsappPhoneNumberId?.trim();
+    const hasWhatsAppCreds = Boolean(token && phoneNumberId);
+
+    const code =
+      !hasWhatsAppCreds && configuredDemoOtp && /^\d{6}$/.test(configuredDemoOtp)
+        ? configuredDemoOtp
+        : crypto.randomInt(100000, 1000000).toString();
     const codeHash = this.hashCode(phoneE164, code);
     const expiresAt = new Date(Date.now() + OTP_TTL_SECONDS * 1000);
 
@@ -87,26 +97,25 @@ export class OtpService {
       [phoneE164, codeHash, expiresAt.toISOString()],
     );
 
-    const token = this.config.whatsappAccessToken?.trim();
-    const phoneNumberId = this.config.whatsappPhoneNumberId?.trim();
-
     if (token && phoneNumberId) {
       await this.sendViaWhatsAppCloudApi(phoneE164, code, token, phoneNumberId);
       return {
         delivery: 'whatsapp',
+        deliveryMode: 'whatsapp',
         expiresInSeconds: OTP_TTL_SECONDS,
       };
     }
 
-    if (this.config.nodeEnv === 'production') {
-      throw new Error('WhatsApp Cloud API credentials are not configured in production');
+    if (this.config.nodeEnv !== 'production') {
+      console.log(`[DEV WHATSAPP OTP] ${phoneE164} -> ${code}`);
     }
 
-    console.log(`[DEV WHATSAPP OTP] ${phoneE164} -> ${code}`);
     return {
-      delivery: 'dev',
+      delivery: this.config.nodeEnv === 'production' ? 'demo' : 'dev',
+      deliveryMode: 'demo',
       expiresInSeconds: OTP_TTL_SECONDS,
-      devOtp: code,
+      demoOtp: code,
+      ...(this.config.nodeEnv !== 'production' ? { devOtp: code } : {}),
     };
   }
 

@@ -13,10 +13,12 @@ export interface AuthUserProfile {
 
 export interface RequestOtpResult {
   ok: true;
-  delivery: 'whatsapp' | 'dev';
+  delivery: 'whatsapp' | 'dev' | 'demo';
+  deliveryMode?: 'whatsapp' | 'demo';
   expiresInSeconds: number;
   retryAfterSeconds?: number;
   devOtp?: string;
+  demoOtp?: string;
 }
 
 export class OtpRequestError extends Error {

@@ -925,3 +925,71 @@ test('GharKhoj API full MVP + anti-fraud + college commute flow', async () => {
     await rm(uploadDir, { recursive: true, force: true });
   }
 });
+
+test('Production OTP request falls back gracefully to demo mode when WhatsApp keys are unset', async () => {
+  const uploadDir = await mkdtemp(path.join(os.tmpdir(), 'gharkhoj-prod-otp-'));
+  const db = new InMemoryDb();
+  const prodEnv: AppEnv = {
+    NODE_ENV: 'production',
+    HOST: '127.0.0.1',
+    PORT: 3001,
+    DATABASE_URL: 'postgres://test',
+    DATABASE_SSL: 'false',
+    JWT_SECRET: 'production-secret-key-with-more-than-32-chars',
+    CORS_ORIGINS: 'https://gharkhoj-client.vercel.app',
+    WHATSAPP_ACCESS_TOKEN: '',
+    WHATSAPP_PHONE_NUMBER_ID: '',
+    WHATSAPP_OTP_TEMPLATE: 'authentication',
+    UPLOAD_DIR: uploadDir,
+    S3_BUCKET: '',
+    S3_ENDPOINT: '',
+    S3_REGION: 'auto',
+    S3_ACCESS_KEY_ID: '',
+    S3_SECRET_ACCESS_KEY: '',
+    S3_PUBLIC_BASE_URL: '',
+  };
+
+  const { app } = await buildApp(prodEnv, {
+    db,
+    otpRateLimiter: new SlidingWindowRateLimiter(3, 60_000),
+  });
+
+  try {
+    const reqRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/request-otp',
+      payload: { phoneE164: '+9779801122334' },
+    });
+    assert.equal(reqRes.statusCode, 200, reqRes.body);
+    const reqBody = reqRes.json();
+    assert.equal(reqBody.ok, true);
+    assert.equal(reqBody.deliveryMode, 'demo');
+    assert.equal(reqBody.retryAfterSeconds, 60);
+    assert.match(String(reqBody.demoOtp), /^\d{6}$/);
+    assert.equal(reqBody.devOtp, undefined);
+
+    const cooldownRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/request-otp',
+      payload: { phoneE164: '9801122334' },
+    });
+    assert.equal(cooldownRes.statusCode, 429);
+    assert.equal(cooldownRes.json().error, 'OTP_COOLDOWN');
+
+    const verifyRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/verify-otp',
+      payload: {
+        phoneE164: '+9779801122334',
+        code: reqBody.demoOtp,
+        fullName: 'Sandbox Evaluator',
+      },
+    });
+    assert.equal(verifyRes.statusCode, 200, verifyRes.body);
+    assert.ok(verifyRes.json().token);
+    assert.equal(verifyRes.json().user.maskedPhone, '98********');
+  } finally {
+    await app.close();
+    await rm(uploadDir, { recursive: true, force: true });
+  }
+});
