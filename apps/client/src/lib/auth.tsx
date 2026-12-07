@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 
-import { API_BASE_URL } from './listings';
+import { API_BASE_URL, registerUnauthorizedHandler } from './listings';
 import { deleteStoredItem, getStoredItem, setStoredItem } from './storage';
 
 export interface AuthUserProfile {
@@ -51,6 +51,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUserProfile | null>(null);
   const [isHydrating, setIsHydrating] = useState(true);
 
+  const logout = useCallback(async () => {
+    await Promise.all([
+      deleteStoredItem(TOKEN_STORAGE_KEY),
+      deleteStoredItem(USER_STORAGE_KEY),
+    ]);
+    setToken(null);
+    setUser(null);
+  }, []);
+
+  useEffect(() => {
+    registerUnauthorizedHandler(() => {
+      void logout();
+    });
+    return () => {
+      registerUnauthorizedHandler(null);
+    };
+  }, [logout]);
+
   useEffect(() => {
     let active = true;
     async function hydrate() {
@@ -63,6 +81,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (storedToken && storedUserRaw) {
           setToken(storedToken);
           setUser(JSON.parse(storedUserRaw) as AuthUserProfile);
+
+          // Validate session against API; clear stale token cleanly if unauthorized/deleted
+          try {
+            const meRes = await fetch(`${API_BASE_URL}/api/v1/auth/me`, {
+              headers: { Authorization: `Bearer ${storedToken}` },
+            });
+            if (!active) return;
+            if (meRes.status === 401 || meRes.status === 404) {
+              await logout();
+            } else if (meRes.ok) {
+              const freshUser = (await meRes.json()) as AuthUserProfile;
+              if (active) {
+                setUser(freshUser);
+                await setStoredItem(USER_STORAGE_KEY, JSON.stringify(freshUser));
+              }
+            }
+          } catch {
+            // Keep locally hydrated session if offline/waking
+          }
         }
       } catch {
         // Ignore corrupt stored state
@@ -74,7 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [logout]);
 
   async function requestOtp(phoneE164: string): Promise<RequestOtpResult> {
     const response = await fetch(`${API_BASE_URL}/api/v1/auth/request-otp`, {
@@ -131,15 +168,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return body.user;
   }
 
-  async function logout() {
-    await Promise.all([
-      deleteStoredItem(TOKEN_STORAGE_KEY),
-      deleteStoredItem(USER_STORAGE_KEY),
-    ]);
-    setToken(null);
-    setUser(null);
-  }
-
   async function deleteAccount() {
     if (!token) {
       return;
@@ -150,6 +178,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         Authorization: `Bearer ${token}`,
       },
     });
+    if (response.status === 401) {
+      await logout();
+      throw new Error('Your session expired. Please verify your phone again.');
+    }
     if (!response.ok) {
       const errBody = (await response.json().catch(() => ({}))) as { error?: string };
       throw new Error(errBody.error ?? `Account deletion failed (${response.status})`);

@@ -51,6 +51,13 @@ CREATE TABLE IF NOT EXISTS listings (
 CREATE INDEX IF NOT EXISTS idx_listings_geom ON listings USING GIST (geom);
 CREATE INDEX IF NOT EXISTS idx_listings_owner ON listings (owner_id, created_at DESC);
 
+CREATE TABLE IF NOT EXISTS media_blobs (
+  storage_key TEXT PRIMARY KEY,
+  content_type TEXT NOT NULL,
+  data BYTEA NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS call_logs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   listing_id UUID NOT NULL REFERENCES listings(id) ON DELETE CASCADE,

@@ -53,6 +53,14 @@ export async function ensureListingsSchema(pool: QueryableDb): Promise<void> {
   await pool.query(
     `ALTER TABLE listings ADD COLUMN IF NOT EXISTS image_phashes JSONB NOT NULL DEFAULT '[]'::jsonb`,
   );
+  await pool.query(
+    `CREATE TABLE IF NOT EXISTS media_blobs (
+       storage_key TEXT PRIMARY KEY,
+       content_type TEXT NOT NULL,
+       data BYTEA NOT NULL,
+       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+     )`,
+  );
 }
 
 export async function checkDatabaseHealth(pool: QueryableDb): Promise<DatabaseHealthResult> {

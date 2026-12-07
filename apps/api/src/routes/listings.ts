@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import sharp from 'sharp';
 import { z } from 'zod';
 
 import { createRequireAuth } from '../plugins/auth.js';
@@ -129,21 +130,38 @@ const ErrorResponseSchema = z.object({
   error: z.string(),
 });
 
-function isRemoteOrStoredUrl(value: string): boolean {
-  return (
-    value.startsWith('http://') ||
-    value.startsWith('https://') ||
-    value.startsWith('/uploads/')
-  );
+function isExternalUrl(value: string): boolean {
+  return value.startsWith('http://') || value.startsWith('https://');
 }
 
 function decodeBase64Photo(rawBase64: string): Buffer {
-  const cleaned = rawBase64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
-  const buffer = Buffer.from(cleaned, 'base64');
-  if (buffer.byteLength === 0) {
-    throw new Error('Empty image payload');
+  const trimmed = rawBase64.trim();
+  const dataUrlMatch = /^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/s.exec(trimmed);
+  const cleaned = dataUrlMatch ? dataUrlMatch[2]! : trimmed;
+
+  if (!cleaned || !/^[A-Za-z0-9+/=\s]+$/.test(cleaned)) {
+    throw new Error('Malformed base64 image payload');
+  }
+
+  const buffer = Buffer.from(cleaned.replace(/\s+/g, ''), 'base64');
+  if (buffer.byteLength === 0 || buffer.byteLength > 8 * 1024 * 1024) {
+    throw new Error('Empty or oversized image payload');
   }
   return buffer;
+}
+
+async function validateAndOptimizePhoto(rawBase64: string): Promise<Buffer> {
+  const rawBuffer = decodeBase64Photo(rawBase64);
+  const metadata = await sharp(rawBuffer).metadata();
+  if (!metadata.width || !metadata.height) {
+    throw new Error('Invalid image dimensions');
+  }
+
+  return sharp(rawBuffer)
+    .rotate()
+    .resize({ width: 1280, height: 1280, fit: 'inside', withoutEnlargement: true })
+    .jpeg({ quality: 78, mozjpeg: true })
+    .toBuffer();
 }
 
 interface TransactionalDb extends QueryableDb {
@@ -377,32 +395,29 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
         }
 
         interface PreparedPhoto {
-          kind: 'buffer' | 'url';
-          buffer?: Buffer;
-          url?: string;
-          hash?: PerceptualHashResult;
+          buffer: Buffer;
+          hash: PerceptualHashResult;
         }
 
         const preparedPhotos: PreparedPhoto[] = [];
 
         for (const rawItem of rawPhotoInputs) {
-          if (isRemoteOrStoredUrl(rawItem)) {
-            preparedPhotos.push({ kind: 'url', url: rawItem });
-            continue;
+          if (isExternalUrl(rawItem) || rawItem.startsWith('/uploads/')) {
+            return reply.code(400).send({
+              error: 'Photos must be captured live and uploaded as valid image data.',
+            });
           }
 
           try {
-            const buffer = decodeBase64Photo(rawItem);
-            const hash = await computeImagePHash(buffer);
-            preparedPhotos.push({ kind: 'buffer', buffer, hash });
+            const optimizedBuffer = await validateAndOptimizePhoto(rawItem);
+            const hash = await computeImagePHash(optimizedBuffer);
+            preparedPhotos.push({ buffer: optimizedBuffer, hash });
           } catch {
             return reply.code(400).send({ error: 'Invalid image data' });
           }
         }
 
-        const computedHashes = preparedPhotos
-          .map((p) => p.hash)
-          .filter((h): h is PerceptualHashResult => Boolean(h));
+        const computedHashes = preparedPhotos.map((p) => p.hash);
 
         // Reject intra-listing duplicate photos (two identical/near-identical shots in one post)
         for (let i = 0; i < computedHashes.length; i++) {
@@ -454,12 +469,8 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
 
         const storedPhotoKeys: string[] = [];
         for (const item of preparedPhotos) {
-          if (item.kind === 'buffer' && item.buffer) {
-            const saved = await deps.storage.savePhoto(item.buffer, 'jpg');
-            storedPhotoKeys.push(saved.storageKey);
-          } else if (item.kind === 'url' && item.url) {
-            storedPhotoKeys.push(item.url);
-          }
+          const saved = await deps.storage.savePhoto(item.buffer, 'jpg');
+          storedPhotoKeys.push(saved.storageKey);
         }
 
         const resolvedToleLandmark =

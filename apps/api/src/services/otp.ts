@@ -77,6 +77,11 @@ export class OtpService {
     const expiresAt = new Date(Date.now() + OTP_TTL_SECONDS * 1000);
 
     await this.db.query(
+      `DELETE FROM otp_codes WHERE phone_e164 = $1 AND expires_at < NOW()`,
+      [phoneE164],
+    );
+
+    await this.db.query(
       `INSERT INTO otp_codes (phone_e164, code_hash, expires_at)
        VALUES ($1, $2, $3)`,
       [phoneE164, codeHash, expiresAt.toISOString()],
@@ -93,11 +98,15 @@ export class OtpService {
       };
     }
 
+    if (this.config.nodeEnv === 'production') {
+      throw new Error('WhatsApp Cloud API credentials are not configured in production');
+    }
+
     console.log(`[DEV WHATSAPP OTP] ${phoneE164} -> ${code}`);
     return {
       delivery: 'dev',
       expiresInSeconds: OTP_TTL_SECONDS,
-      ...(this.config.nodeEnv !== 'production' ? { devOtp: code } : {}),
+      devOtp: code,
     };
   }
 
@@ -173,10 +182,14 @@ export class OtpService {
 
     const expectedHash = this.hashCode(phoneE164, code);
     if (!this.safeEqualHex(latest.code_hash, expectedHash)) {
+      const nextAttempts = latest.attempts + 1;
       await this.db.query(
         `UPDATE otp_codes SET attempts = attempts + 1 WHERE id = $1`,
         [latest.id],
       );
+      if (nextAttempts >= MAX_OTP_ATTEMPTS) {
+        throw new OtpVerificationError('Too many invalid OTP attempts. Request a new code.', 429);
+      }
       throw new OtpVerificationError('Invalid OTP code', 401);
     }
 

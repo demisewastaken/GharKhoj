@@ -369,6 +369,16 @@ export default function LoginScreen() {
           }}>
           <View style={{ gap: 6 }}>
             <BrandLogoPlaceholder size="md" />
+            <Text
+              style={{
+                marginTop: 2,
+                fontSize: 11,
+                fontWeight: '700',
+                letterSpacing: 1.2,
+                color: '#A71930',
+              }}>
+              FIND YOUR PLACE. FIND YOUR HOME.
+            </Text>
             <Text style={{ marginTop: 8, fontSize: 18, fontWeight: '700', color: '#242424' }}>
               Verify Phone via WhatsApp
             </Text>

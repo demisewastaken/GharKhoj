@@ -5,9 +5,9 @@ export interface BrandLogoPlaceholderProps {
 }
 
 const SIZES = {
-  sm: { desktopW: 148, desktopH: 34, mobileW: 132, mobileH: 30 },
-  md: { desktopW: 192, desktopH: 42, mobileW: 168, mobileH: 38 },
-  lg: { desktopW: 224, desktopH: 48, mobileW: 196, mobileH: 44 },
+  sm: { desktopW: 156, desktopH: 38, mobileW: 132, mobileH: 32 },
+  md: { desktopW: 180, desktopH: 44, mobileW: 180, mobileH: 44 },
+  lg: { desktopW: 216, desktopH: 52, mobileW: 196, mobileH: 48 },
 } as const;
 
 export function BrandLogoPlaceholder({ size = 'sm' }: BrandLogoPlaceholderProps) {
@@ -20,7 +20,7 @@ export function BrandLogoPlaceholder({ size = 'sm' }: BrandLogoPlaceholderProps)
   return (
     <View style={{ justifyContent: 'center' }}>
       <Image
-        source={require('../../assets/images/gharkhojlogo.png')}
+        source={require('../../assets/images/gharkhoj-nav-logo.png')}
         resizeMode="contain"
         accessibilityLabel="GharKhoj logo"
         style={{ width: logoWidth, height: logoHeight }}

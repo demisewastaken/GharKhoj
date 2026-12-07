@@ -8,7 +8,7 @@
     "scheme": "gharkhoj",
     "userInterfaceStyle": "light",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/images/icon.png"
     },
     "android": {
       "package": "np.com.gharkhoj.app",

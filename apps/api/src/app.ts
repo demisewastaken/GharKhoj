@@ -1,7 +1,6 @@
-import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import cors from '@fastify/cors';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import {
   serializerCompiler,
   validatorCompiler,
@@ -34,6 +33,9 @@ const UploadParamsSchema = z.object({
   filename: z.string().regex(/^[a-f0-9-]+\.(jpg|jpeg|png)$/i),
 });
 
+const DEFAULT_ALLOWED_ORIGINS = ['https://gharkhoj-client.vercel.app'] as const;
+const LOCALHOST_ORIGIN_REGEX = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
+
 export function parseCorsOrigin(rawOrigins?: string): true | string[] {
   const trimmed = rawOrigins?.trim() ?? '';
   if (!trimmed || trimmed === '*') {
@@ -46,6 +48,31 @@ export function parseCorsOrigin(rawOrigins?: string): true | string[] {
   return origins.length > 0 ? origins : true;
 }
 
+export function isAllowedOrigin(
+  origin: string | undefined,
+  rawOrigins: string | undefined,
+  nodeEnv: AppEnv['NODE_ENV'],
+): boolean {
+  // Native mobile clients (Android .apk, iOS), curl, and health probes omit Origin
+  if (!origin) {
+    return true;
+  }
+
+  if (LOCALHOST_ORIGIN_REGEX.test(origin)) {
+    return true;
+  }
+
+  const parsed = parseCorsOrigin(rawOrigins);
+  if (parsed === true) {
+    if (nodeEnv !== 'production') {
+      return true;
+    }
+    return (DEFAULT_ALLOWED_ORIGINS as readonly string[]).includes(origin);
+  }
+
+  return parsed.includes(origin) || (DEFAULT_ALLOWED_ORIGINS as readonly string[]).includes(origin);
+}
+
 export async function buildApp(env: AppEnv, options: BuildAppOptions = {}): Promise<AppContext> {
   const app = Fastify({
     logger: env.NODE_ENV !== 'test',
@@ -55,8 +82,31 @@ export async function buildApp(env: AppEnv, options: BuildAppOptions = {}): Prom
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
+  app.setErrorHandler((error: FastifyError, request, reply) => {
+    if (error.validation) {
+      return reply.code(400).send({
+        error: 'Validation error',
+        message: error.message,
+      });
+    }
+
+    const status = error.statusCode ?? 500;
+    if (status < 500) {
+      return reply.code(status).send({
+        error: error.message,
+      });
+    }
+
+    request.log.error(error);
+    return reply.code(500).send({
+      error: 'Internal server error',
+    });
+  });
+
   await app.register(cors, {
-    origin: parseCorsOrigin(env.CORS_ORIGINS),
+    origin: (origin, callback) => {
+      callback(null, isAllowedOrigin(origin, env.CORS_ORIGINS, env.NODE_ENV));
+    },
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
   });
@@ -71,6 +121,7 @@ export async function buildApp(env: AppEnv, options: BuildAppOptions = {}): Prom
     options.storage ??
     new MediaStorageService({
       uploadDir,
+      db,
       s3: {
         bucket: env.S3_BUCKET,
         endpoint: env.S3_ENDPOINT,
@@ -126,17 +177,12 @@ export async function buildApp(env: AppEnv, options: BuildAppOptions = {}): Prom
       },
     },
     async (request, reply) => {
-      const safeName = path.basename(request.params.filename);
-      const filePath = path.join(uploadDir, safeName);
-      try {
-        const data = await readFile(filePath);
-        const contentType = safeName.toLowerCase().endsWith('.png')
-          ? 'image/png'
-          : 'image/jpeg';
-        return reply.type(contentType).send(data);
-      } catch {
+      const loaded = await storage.loadPhoto(request.params.filename);
+      if (!loaded) {
         return reply.code(404).send({ error: 'Photo not found' });
       }
+      reply.header('Cache-Control', 'public, max-age=31536000, immutable');
+      return reply.type(loaded.contentType).send(loaded.data);
     },
   );
 

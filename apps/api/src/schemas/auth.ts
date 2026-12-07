@@ -1,11 +1,20 @@
 import { z } from 'zod';
 
-import { NEPALI_PHONE_E164_REGEX } from '../utils/phone.js';
+import { NEPALI_PHONE_E164_REGEX, normalizeNepaliPhone } from '../utils/phone.js';
+
+export const NepaliPhoneOutputSchema = z
+  .string()
+  .trim()
+  .regex(
+    NEPALI_PHONE_E164_REGEX,
+    'Phone must be a valid Nepali mobile number (+97797XXXXXXXX or +97798XXXXXXXX)',
+  );
 
 export const NepaliPhoneSchema = z
   .string()
   .trim()
-  .regex(NEPALI_PHONE_E164_REGEX, 'Phone must be a valid Nepali mobile number (+97797XXXXXXXX or +97798XXXXXXXX)');
+  .transform(normalizeNepaliPhone)
+  .pipe(NepaliPhoneOutputSchema);
 
 export const RequestOtpBodySchema = z.object({
   phoneE164: NepaliPhoneSchema,
@@ -27,7 +36,7 @@ export const VerifyOtpBodySchema = z.object({
 
 export const UserProfileSchema = z.object({
   id: z.string().uuid(),
-  phoneE164: NepaliPhoneSchema,
+  phoneE164: NepaliPhoneOutputSchema,
   maskedPhone: z.string(),
   fullName: z.string().nullable(),
   createdAt: z.string(),

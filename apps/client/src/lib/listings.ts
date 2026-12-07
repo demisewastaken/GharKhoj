@@ -534,10 +534,26 @@ export function resolvePhotoUrl(photoUrl: string | null): string | null {
   if (!photoUrl) {
     return null;
   }
-  if (photoUrl.startsWith('http://') || photoUrl.startsWith('https://')) {
+  if (
+    photoUrl.startsWith('http://') ||
+    photoUrl.startsWith('https://') ||
+    photoUrl.startsWith('data:image/')
+  ) {
     return photoUrl;
   }
   return `${API_BASE_URL}${photoUrl}`;
+}
+
+let unauthorizedHandler: (() => void) | null = null;
+
+export function registerUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
+function handleAuthResponseStatus(status: number): void {
+  if (status === 401) {
+    unauthorizedHandler?.();
+  }
 }
 
 export function formatCategoryLabel(category: ListingCategory): string {
@@ -680,6 +696,7 @@ export async function fetchMyListings(token: string): Promise<RoomListing[]> {
       Authorization: `Bearer ${token}`,
     },
   });
+  handleAuthResponseStatus(response.status);
   if (!response.ok) {
     throw new Error(`Failed to load your listings (${response.status})`);
   }
@@ -699,6 +716,7 @@ export async function createListing(
     },
     body: JSON.stringify(payload),
   });
+  handleAuthResponseStatus(response.status);
   if (!response.ok) {
     const errBody = (await response.json().catch(() => ({}))) as { message?: string; error?: string };
     throw new Error(errBody.message ?? errBody.error ?? `Upload failed (${response.status})`);
@@ -716,6 +734,7 @@ export async function requestOwnerCall(
       Authorization: `Bearer ${token}`,
     },
   });
+  handleAuthResponseStatus(response.status);
   if (!response.ok) {
     const errBody = (await response.json().catch(() => ({}))) as { error?: string };
     throw new Error(errBody.error ?? `Call request failed (${response.status})`);
@@ -733,6 +752,7 @@ export async function deleteListing(token: string, listingId: string): Promise<v
       },
     },
   );
+  handleAuthResponseStatus(response.status);
   if (!response.ok) {
     const errBody = (await response.json().catch(() => ({}))) as { message?: string; error?: string };
     throw new Error(errBody.message ?? errBody.error ?? `Delete failed (${response.status})`);

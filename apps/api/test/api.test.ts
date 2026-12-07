@@ -7,9 +7,9 @@ import test from 'node:test';
 import type { QueryResult, QueryResultRow } from 'pg';
 import sharp from 'sharp';
 
-import { buildApp, parseCorsOrigin } from '../src/app.js';
+import { buildApp, isAllowedOrigin, parseCorsOrigin } from '../src/app.js';
 import { buildPgPoolConfig } from '../src/db/pool.js';
-import type { AppEnv } from '../src/env.js';
+import { type AppEnv, loadEnv } from '../src/env.js';
 import { ListListingsQuerySchema } from '../src/schemas/listing.js';
 import type { QueryableDb } from '../src/services/otp.js';
 import { haversineDistanceMeters, maxStraightLineMetersForWalk } from '../src/utils/campuses.js';
@@ -68,6 +68,7 @@ class InMemoryDb implements QueryableDb {
   otps: MemOtp[] = [];
   listings: MemListing[] = [];
   callLogs: Array<{ id: string; listing_id: string; caller_id: string; created_at: Date }> = [];
+  mediaBlobs = new Map<string, { content_type: string; data: Buffer }>();
 
   private medianFor(municipality: string, category: string): number | null {
     const rents = this.listings
@@ -86,8 +87,44 @@ class InMemoryDb implements QueryableDb {
       return { rows: [], rowCount: 0, command: sql, oid: 0, fields: [] };
     }
 
-    if (sql.startsWith('ALTER TABLE listings ADD COLUMN IF NOT EXISTS')) {
-      return { rows: [], rowCount: 0, command: 'ALTER', oid: 0, fields: [] };
+    if (
+      sql.startsWith('ALTER TABLE listings ADD COLUMN IF NOT EXISTS') ||
+      sql.startsWith('CREATE TABLE IF NOT EXISTS media_blobs')
+    ) {
+      return { rows: [], rowCount: 0, command: 'DDL', oid: 0, fields: [] };
+    }
+
+    if (sql.startsWith('INSERT INTO media_blobs')) {
+      const [key, contentType, data] = values as [string, string, Buffer];
+      if (!this.mediaBlobs.has(key)) {
+        this.mediaBlobs.set(key, { content_type: contentType, data: Buffer.from(data) });
+      }
+      return { rows: [], rowCount: 1, command: 'INSERT', oid: 0, fields: [] };
+    }
+
+    if (sql.startsWith('SELECT content_type, data FROM media_blobs')) {
+      const [key] = values as [string];
+      const blob = this.mediaBlobs.get(key);
+      return {
+        rows: (blob ? [blob] : []) as unknown as R[],
+        rowCount: blob ? 1 : 0,
+        command: 'SELECT',
+        oid: 0,
+        fields: [],
+      };
+    }
+
+    if (sql.startsWith('DELETE FROM media_blobs')) {
+      const [key] = values as [string];
+      this.mediaBlobs.delete(key);
+      return { rows: [], rowCount: 1, command: 'DELETE', oid: 0, fields: [] };
+    }
+
+    if (sql.startsWith('DELETE FROM otp_codes WHERE phone_e164 = $1 AND expires_at < NOW()')) {
+      const [phone] = values as [string];
+      const now = Date.now();
+      this.otps = this.otps.filter((o) => !(o.phone_e164 === phone && o.expires_at.getTime() < now));
+      return { rows: [], rowCount: 1, command: 'DELETE', oid: 0, fields: [] };
     }
 
     if (sql === 'SELECT PostGIS_Version() AS postgis_version') {
@@ -551,11 +588,11 @@ test('GharKhoj API full MVP + anti-fraud + college commute flow', async () => {
     assert.equal(otp1Res.json().retryAfterSeconds, 60);
     const otp1 = otp1Res.json().devOtp as string;
 
-    // Immediate second request for the same phone number must return 429 OTP_COOLDOWN
+    // Immediate second request with alternate format (without +977) must STILL hit 429 OTP_COOLDOWN
     const cooldownRes = await app.inject({
       method: 'POST',
       url: '/api/v1/auth/otp/request',
-      payload: { phoneE164: '+9779812345678' },
+      payload: { phoneE164: '9812345678' },
     });
     assert.equal(cooldownRes.statusCode, 429);
     assert.equal(cooldownRes.json().error, 'OTP_COOLDOWN');
@@ -564,6 +601,36 @@ test('GharKhoj API full MVP + anti-fraud + college commute flow', async () => {
         cooldownRes.json().retryAfterSeconds > 0 &&
         cooldownRes.json().retryAfterSeconds <= 60,
     );
+
+    // 3b. Brute-force lockout test on separate phone (5 wrong attempts lock out the OTP)
+    const lockPhone = '+9779800000999';
+    const lockOtpRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/otp/request',
+      payload: { phoneE164: lockPhone },
+    });
+    const lockValidOtp = lockOtpRes.json().devOtp as string;
+    const wrongOtp = lockValidOtp === '000000' ? '111111' : '000000';
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      const badTry = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/verify-otp',
+        payload: { phoneE164: lockPhone, code: wrongOtp },
+      });
+      assert.equal(badTry.statusCode, 401);
+    }
+    const fifthBadTry = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/verify-otp',
+      payload: { phoneE164: lockPhone, code: wrongOtp },
+    });
+    assert.equal(fifthBadTry.statusCode, 429);
+    const blockedValidTry = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/verify-otp',
+      payload: { phoneE164: lockPhone, code: lockValidOtp },
+    });
+    assert.equal(blockedValidTry.statusCode, 429);
 
     const verify1 = await app.inject({
       method: 'POST',
@@ -580,6 +647,25 @@ test('GharKhoj API full MVP + anti-fraud + college commute flow', async () => {
     const stripesPhotoBase64 = await createPatternImageBase64('stripes');
     const ringsPhotoBase64 = await createPatternImageBase64('rings');
     const wavesPhotoBase64 = await createPatternImageBase64('waves');
+
+    // 4a-0. Reject invalid/corrupt image data cleanly with 400 Bad Request
+    const corruptPhotoRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/listings',
+      headers: { authorization: `Bearer ${owner1Token}` },
+      payload: {
+        category: 'room_flat',
+        title: 'Corrupt Image Room',
+        municipality: 'Lalitpur',
+        toleLandmark: 'Pulchowk',
+        rentPaisa: 850000,
+        latitude: 27.6825,
+        longitude: 85.3195,
+        captureSource: 'camera',
+        photoUrls: ['not-a-valid-image-buffer-12345678'],
+      },
+    });
+    assert.equal(corruptPhotoRes.statusCode, 400);
 
     // 4a. Reject > 5 photos with HTTP 400
     const tooManyPhotosRes = await app.inject({
@@ -666,6 +752,16 @@ test('GharKhoj API full MVP + anti-fraud + college commute flow', async () => {
 
     const storedFilename = path.basename(created.photoUrl);
     await access(path.join(uploadDir, storedFilename));
+
+    // Simulate ephemeral Render disk wipe: remove file from disk and ensure /uploads still serves from PostgreSQL media_blobs
+    await rm(path.join(uploadDir, storedFilename));
+    const recoveredMediaRes = await app.inject({
+      method: 'GET',
+      url: `/uploads/${storedFilename}`,
+    });
+    assert.equal(recoveredMediaRes.statusCode, 200);
+    assert.match(String(recoveredMediaRes.headers['content-type']), /^image\/jpeg/);
+    assert.ok(recoveredMediaRes.rawPayload.byteLength > 100);
 
     // 5. Verify second user + duplicate pHash rejection (409 Conflict) even when hidden as photo #2
     const otp2Res = await app.inject({
@@ -809,7 +905,12 @@ test('GharKhoj API full MVP + anti-fraud + college commute flow', async () => {
     assert.deepEqual(sslPoolCfg.ssl, { rejectUnauthorized: false });
     assert.equal(sslPoolCfg.connectionString, 'postgres://user:pass@db.example.com/gharkhoj');
 
-    // 11. CORS origin parsing & default list query limit
+    // 11. Production JWT secret enforcement, CORS origin checks & default list query limit
+    assert.throws(() => loadEnv({ NODE_ENV: 'production' }), /JWT_SECRET/);
+    assert.equal(isAllowedOrigin(undefined, '*', 'production'), true);
+    assert.equal(isAllowedOrigin('https://gharkhoj-client.vercel.app', '*', 'production'), true);
+    assert.equal(isAllowedOrigin('http://localhost:8081', '*', 'production'), true);
+    assert.equal(isAllowedOrigin('https://evil.example.com', '*', 'production'), false);
     assert.equal(parseCorsOrigin('*'), true);
     assert.deepEqual(
       parseCorsOrigin('https://gharkhoj.vercel.app, http://localhost:8081'),
