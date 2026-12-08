@@ -47,6 +47,7 @@ export const ListingSchema = z.object({
   photoUrls: z.array(z.string().min(1)).default([]),
   maskedPhone: z.string().min(3),
   priceSignal: PriceSignalSchema,
+  distanceMeters: z.number().nonnegative().nullable().optional(),
   estimatedWalkMinutes: z.number().int().positive().nullable(),
   details: ListingDetailsSchema.default({ amenities: [] }),
   createdAt: z.string(),
@@ -86,20 +87,28 @@ export const CreateListingBodySchema = z
     }
   });
 
-export const ListListingsQuerySchema = z.object({
-  category: ListingCategorySchema.optional(),
-  municipality: MunicipalitySchema.optional(),
-  maxRentPaisa: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
-  q: z.string().trim().min(1).max(120).optional(),
-  campus: CampusSchema.optional(),
-  maxWalkMinutes: z.coerce
-    .number()
-    .int()
-    .refine((v) => v === 10 || v === 20 || v === 30, 'maxWalkMinutes must be 10, 20, or 30')
-    .optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
-  offset: z.coerce.number().int().min(0).default(0),
-});
+export const ListListingsQuerySchema = z
+  .object({
+    category: ListingCategorySchema.optional(),
+    municipality: MunicipalitySchema.optional(),
+    maxRentPaisa: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
+    q: z.string().trim().min(1).max(120).optional(),
+    campus: CampusSchema.optional(),
+    maxWalkMinutes: z.coerce
+      .number()
+      .int()
+      .refine((v) => v === 10 || v === 20 || v === 30, 'maxWalkMinutes must be 10, 20, or 30')
+      .optional(),
+    lat: z.coerce.number().min(-90).max(90).optional(),
+    lng: z.coerce.number().min(-180).max(180).optional(),
+    radiusKm: z.coerce.number().min(0.2).max(50).optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+    offset: z.coerce.number().int().min(0).default(0),
+  })
+  .refine((query) => (query.lat === undefined) === (query.lng === undefined), {
+    message: 'Both lat and lng must be provided together.',
+    path: ['lat'],
+  });
 
 export const ListingParamsSchema = z.object({
   id: z.string().uuid(),

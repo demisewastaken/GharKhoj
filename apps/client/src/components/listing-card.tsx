@@ -16,7 +16,9 @@ import { callOwnerPhone, openWhatsAppInquiry, paisaToWholeNpr } from '@/lib/cont
 import { getListingImageSource } from '@/lib/listing-placeholders';
 import {
   type CampusId,
+  computeHaversineMeters,
   formatCategoryLabel,
+  formatDistanceBadge,
   getCampusLabel,
   getListingKeySpecs,
   getSecondaryAddress,
@@ -26,6 +28,7 @@ import {
 } from '@/lib/listings';
 import { formatPaisaToNpr } from '@/lib/money';
 import { useSavedListings } from '@/lib/saved-listings';
+import { useUserLocation } from '@/lib/user-location';
 
 function MapPinIcon() {
   return (
@@ -83,10 +86,25 @@ export function ListingCard({
   const isHorizontalRow = width >= 768;
   const { token } = useAuth();
   const { isSaved, toggleSave } = useSavedListings();
+  const { coords: userCoords } = useUserLocation();
   const [contact, setContact] = useState<ListingContactResult | null>(null);
   const [revealing, setRevealing] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const saved = isSaved(listing.id);
+
+  const resolvedDistanceMeters =
+    listing.distanceMeters ??
+    (userCoords
+      ? Math.round(
+          computeHaversineMeters(
+            listing.latitude,
+            listing.longitude,
+            userCoords.lat,
+            userCoords.lng,
+          ),
+        )
+      : null);
+  const distanceBadgeText = formatDistanceBadge(resolvedDistanceMeters);
 
   useEffect(() => {
     if (!token) {
@@ -302,6 +320,21 @@ export function ListingCard({
                   ✓ Live GPS Verified
                 </Text>
               </View>
+              {distanceBadgeText && (
+                <View
+                  style={{
+                    backgroundColor: '#FCEBED',
+                    borderWidth: 1,
+                    borderColor: '#F3D0D5',
+                    borderRadius: 999,
+                    paddingHorizontal: 10,
+                    paddingVertical: 4,
+                  }}>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#A71930' }}>
+                    📍 {distanceBadgeText}
+                  </Text>
+                </View>
+              )}
               <PriceSignalBadge signal={listing.priceSignal} />
             </View>
 

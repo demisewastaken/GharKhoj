@@ -122,6 +122,10 @@ function mapListingRow(row: ListingRow, storage: MediaStorageService): Listing {
     photoUrls,
     maskedPhone: maskPhone(row.owner_phone_e164),
     priceSignal: computePriceSignal(rentPaisa, medianParsed),
+    distanceMeters:
+      distanceParsed !== null && Number.isFinite(distanceParsed)
+        ? Math.round(distanceParsed)
+        : null,
     estimatedWalkMinutes:
       distanceParsed !== null && Number.isFinite(distanceParsed)
         ? estimateWalkMinutesFromMeters(distanceParsed)
@@ -202,20 +206,55 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
         },
       },
       async (request) => {
-        const { category, municipality, maxRentPaisa, q, campus, maxWalkMinutes, limit, offset } =
-          request.query;
+        const {
+          category,
+          municipality,
+          maxRentPaisa,
+          q,
+          campus,
+          maxWalkMinutes,
+          lat,
+          lng,
+          radiusKm,
+          limit,
+          offset,
+        } = request.query;
         const conditions: string[] = [];
         const params: unknown[] = [];
 
         let distanceSelect = 'NULL::double precision AS distance_meters';
         let orderByClause = 'l.created_at DESC';
 
-        if (campus) {
+        if (lat !== undefined && lng !== undefined) {
+          params.push(lng, lat);
+          const lngParam = params.length - 1;
+          const latParam = params.length;
+          distanceSelect = `ROUND(ST_Distance(l.geom, ST_SetSRID(ST_MakePoint($${lngParam}, $${latParam}), 4326)::geography))::int AS distance_meters`;
+          orderByClause = 'distance_meters ASC, l.created_at DESC';
+
+          if (radiusKm !== undefined) {
+            params.push(Math.round(radiusKm * 1000));
+            conditions.push(
+              `ST_DWithin(l.geom, ST_SetSRID(ST_MakePoint($${lngParam}, $${latParam}), 4326)::geography, $${params.length})`,
+            );
+          }
+
+          if (campus && maxWalkMinutes) {
+            const campusCoords = CAMPUSES[campus];
+            params.push(campusCoords.longitude, campusCoords.latitude);
+            const campusLngParam = params.length - 1;
+            const campusLatParam = params.length;
+            params.push(maxStraightLineMetersForWalk(maxWalkMinutes));
+            conditions.push(
+              `ST_DWithin(l.geom, ST_SetSRID(ST_MakePoint($${campusLngParam}, $${campusLatParam}), 4326)::geography, $${params.length})`,
+            );
+          }
+        } else if (campus) {
           const coords = CAMPUSES[campus];
           params.push(coords.longitude, coords.latitude);
           const lngParam = params.length - 1;
           const latParam = params.length;
-          distanceSelect = `ST_Distance(l.geom, ST_SetSRID(ST_MakePoint($${lngParam}, $${latParam}), 4326)::geography) AS distance_meters`;
+          distanceSelect = `ROUND(ST_Distance(l.geom, ST_SetSRID(ST_MakePoint($${lngParam}, $${latParam}), 4326)::geography))::int AS distance_meters`;
 
           if (maxWalkMinutes) {
             params.push(maxStraightLineMetersForWalk(maxWalkMinutes));

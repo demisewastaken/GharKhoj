@@ -30,9 +30,11 @@ import {
 import { getListingGallerySources } from '@/lib/listing-placeholders';
 import {
   type CampusId,
+  computeHaversineMeters,
   fetchListingById,
   filterSampleListings,
   formatCategoryLabel,
+  formatDistanceBadge,
   getCampusLabel,
   getSecondaryAddress,
   type ListingContactResult,
@@ -42,6 +44,7 @@ import {
 import { useListingsCache } from '@/lib/listings-cache';
 import { formatPaisaToNpr } from '@/lib/money';
 import { useSavedListings } from '@/lib/saved-listings';
+import { useUserLocation } from '@/lib/user-location';
 
 function SpecItem({ label, value }: { label: string; value?: string }) {
   if (!value) return null;
@@ -509,7 +512,21 @@ export default function ListingDetailScreen() {
 
   const gallerySources = getListingGallerySources(listing);
   const { isSaved, toggleSave } = useSavedListings();
+  const { coords: userCoords } = useUserLocation();
   const saved = isSaved(listing.id);
+  const resolvedDistanceMeters =
+    listing.distanceMeters ??
+    (userCoords
+      ? Math.round(
+          computeHaversineMeters(
+            listing.latitude,
+            listing.longitude,
+            userCoords.lat,
+            userCoords.lng,
+          ),
+        )
+      : null);
+  const distanceBadgeText = formatDistanceBadge(resolvedDistanceMeters);
   const safeActiveIndex = Math.min(activePhotoIndex, gallerySources.length - 1);
   const safeModalIndex = Math.min(modalPhotoIndex, gallerySources.length - 1);
   const details = listing.details ?? { amenities: [] };
@@ -887,6 +904,21 @@ export default function ListingDetailScreen() {
                   ✓ Live GPS Verified
                 </Text>
               </View>
+              {distanceBadgeText && (
+                <View
+                  style={{
+                    borderRadius: 999,
+                    borderWidth: 1,
+                    borderColor: '#F3D0D5',
+                    backgroundColor: '#FCEBED',
+                    paddingHorizontal: 12,
+                    paddingVertical: 4,
+                  }}>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#A71930' }}>
+                    📍 {distanceBadgeText}
+                  </Text>
+                </View>
+              )}
               <PriceSignalBadge signal={listing.priceSignal} />
             </View>
 

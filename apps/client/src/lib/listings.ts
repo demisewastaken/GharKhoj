@@ -78,6 +78,7 @@ export interface RoomListing {
   photoUrls?: string[];
   maskedPhone: string;
   priceSignal: PriceSignal;
+  distanceMeters?: number | null;
   estimatedWalkMinutes: number | null;
   details: ListingDetails;
   createdAt: string;
@@ -90,6 +91,9 @@ export interface ListingFilters {
   q?: string;
   campus?: CampusId;
   maxWalkMinutes?: WalkMinutesOption;
+  lat?: number;
+  lng?: number;
+  radiusKm?: number;
   limit?: number;
 }
 
@@ -492,7 +496,12 @@ export function getCampusLabel(campusId?: CampusId | null): string | null {
   return CAMPUSES.find((c) => c.id === campusId)?.label ?? null;
 }
 
-function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+export function computeHaversineMeters(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number,
+): number {
   const R = 6_371_000;
   const toRad = (deg: number) => (deg * Math.PI) / 180;
   const dLat = toRad(lat2 - lat1);
@@ -503,18 +512,40 @@ function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number)
   return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+export function formatDistanceBadge(distanceMeters?: number | null): string | null {
+  if (distanceMeters === undefined || distanceMeters === null || !Number.isFinite(distanceMeters)) {
+    return null;
+  }
+  const rounded = Math.max(0, Math.round(distanceMeters));
+  if (rounded < 1000) {
+    return `${rounded} m away`;
+  }
+  return `${(rounded / 1000).toFixed(1)} km away`;
+}
+
 export function filterSampleListings(filters: ListingFilters): RoomListing[] {
   const campusObj = filters.campus ? CAMPUSES.find((c) => c.id === filters.campus) : undefined;
-  return SAMPLE_LISTINGS.map((item) => {
-    if (!campusObj) return item;
-    const dist = haversineMeters(
-      item.latitude,
-      item.longitude,
-      campusObj.latitude,
-      campusObj.longitude,
-    );
-    const walk = Math.max(1, Math.round((dist * 1.35) / 75));
-    return { ...item, estimatedWalkMinutes: walk };
+  const hasNearMe = filters.lat !== undefined && filters.lng !== undefined;
+
+  const mapped = SAMPLE_LISTINGS.map((item) => {
+    let next = item;
+    if (campusObj) {
+      const campusDist = computeHaversineMeters(
+        item.latitude,
+        item.longitude,
+        campusObj.latitude,
+        campusObj.longitude,
+      );
+      const walk = Math.max(1, Math.round((campusDist * 1.35) / 75));
+      next = { ...next, estimatedWalkMinutes: walk, distanceMeters: Math.round(campusDist) };
+    }
+    if (hasNearMe) {
+      const userDist = Math.round(
+        computeHaversineMeters(item.latitude, item.longitude, filters.lat!, filters.lng!),
+      );
+      next = { ...next, distanceMeters: userDist };
+    }
+    return next;
   }).filter((item) => {
     if (filters.category && item.category !== filters.category) return false;
     if (filters.municipality && item.municipality !== filters.municipality) return false;
@@ -529,6 +560,15 @@ export function filterSampleListings(filters: ListingFilters): RoomListing[] {
       }
     }
     if (
+      hasNearMe &&
+      filters.radiusKm !== undefined &&
+      (item.distanceMeters === null ||
+        item.distanceMeters === undefined ||
+        item.distanceMeters > Math.round(filters.radiusKm * 1000))
+    ) {
+      return false;
+    }
+    if (
       filters.campus &&
       filters.maxWalkMinutes &&
       (item.estimatedWalkMinutes === null || item.estimatedWalkMinutes > filters.maxWalkMinutes)
@@ -537,6 +577,15 @@ export function filterSampleListings(filters: ListingFilters): RoomListing[] {
     }
     return true;
   });
+
+  if (hasNearMe) {
+    mapped.sort(
+      (a, b) =>
+        (a.distanceMeters ?? Number.MAX_SAFE_INTEGER) -
+        (b.distanceMeters ?? Number.MAX_SAFE_INTEGER),
+    );
+  }
+  return mapped;
 }
 
 export function resolvePhotoUrl(photoUrl: string | null): string | null {
@@ -674,6 +723,13 @@ export async function fetchListings(
   if (filters.campus) params.set('campus', filters.campus);
   if (filters.campus && filters.maxWalkMinutes) {
     params.set('maxWalkMinutes', String(filters.maxWalkMinutes));
+  }
+  if (filters.lat !== undefined && filters.lng !== undefined) {
+    params.set('lat', String(filters.lat));
+    params.set('lng', String(filters.lng));
+    if (filters.radiusKm !== undefined) {
+      params.set('radiusKm', String(filters.radiusKm));
+    }
   }
 
   const query = params.toString();

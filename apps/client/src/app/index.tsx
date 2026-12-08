@@ -15,9 +15,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HeartIcon } from '@/components/heart-icon';
 import { InstallAppBanner } from '@/components/install-app-banner';
 import { ListingCard } from '@/components/listing-card';
+import { NearMeFilterBar } from '@/components/near-me-filter-bar';
 import { useApiHealth } from '@/lib/api-health';
 import { useListingsCache } from '@/lib/listings-cache';
 import { useSavedListings } from '@/lib/saved-listings';
+import { useUserLocation } from '@/lib/user-location';
 import {
   CAMPUSES,
   type CampusId,
@@ -45,6 +47,7 @@ export default function HomeScreen() {
   const { apiStatus, markOnline, markOfflineIfNotOnline } = useApiHealth();
   const { upsertListings } = useListingsCache();
   const { savedIds, isSaved } = useSavedListings();
+  const { coords: userCoords, radiusKm } = useUserLocation();
   const [savedOnly, setSavedOnly] = useState(false);
   const [category, setCategory] = useState<CategoryFilter>('all');
   const [municipality, setMunicipality] = useState<Municipality | undefined>(undefined);
@@ -66,8 +69,15 @@ export default function HomeScreen() {
       ...(searchQuery.trim() ? { q: searchQuery.trim() } : {}),
       ...(campus ? { campus } : {}),
       ...(campus && maxWalkMinutes ? { maxWalkMinutes } : {}),
+      ...(userCoords
+        ? {
+            lat: userCoords.lat,
+            lng: userCoords.lng,
+            ...(radiusKm !== null ? { radiusKm } : {}),
+          }
+        : {}),
     };
-  }, [category, municipality, maxBudgetNpr, searchQuery, campus, maxWalkMinutes]);
+  }, [category, municipality, maxBudgetNpr, searchQuery, campus, maxWalkMinutes, userCoords, radiusKm]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -526,6 +536,8 @@ export default function HomeScreen() {
                 </View>
               )}
             </View>
+
+            <NearMeFilterBar />
           </View>
 
           {/* Listings Feed */}

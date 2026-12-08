@@ -3,11 +3,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { NearMeFilterBar } from '@/components/near-me-filter-bar';
 import { OsmMap } from '@/components/osm-map';
 import type { MapFocusCoords } from '@/components/osm-map.types';
 import { TempleSkylineBackdrop } from '@/components/temple-skyline-backdrop';
 import { useApiHealth } from '@/lib/api-health';
 import { useListingsCache } from '@/lib/listings-cache';
+import { useUserLocation } from '@/lib/user-location';
 import {
   CAMPUSES,
   type CampusId,
@@ -37,6 +39,7 @@ export default function ExploreMapScreen() {
 
   const { apiStatus, markOnline, markOfflineIfNotOnline } = useApiHealth();
   const { upsertListings } = useListingsCache();
+  const { coords: userCoords, radiusKm } = useUserLocation();
   const [category, setCategory] = useState<'all' | ListingCategory>('all');
   const [campus, setCampus] = useState<CampusId | undefined>(undefined);
   const [maxWalkMinutes, setMaxWalkMinutes] = useState<WalkMinutesOption | undefined>(undefined);
@@ -50,8 +53,15 @@ export default function ExploreMapScreen() {
       ...(category !== 'all' ? { category } : {}),
       ...(campus ? { campus } : {}),
       ...(campus && maxWalkMinutes ? { maxWalkMinutes } : {}),
+      ...(userCoords
+        ? {
+            lat: userCoords.lat,
+            lng: userCoords.lng,
+            ...(radiusKm !== null ? { radiusKm } : {}),
+          }
+        : {}),
     }),
-    [category, campus, maxWalkMinutes],
+    [category, campus, maxWalkMinutes, userCoords, radiusKm],
   );
 
   useEffect(() => {
@@ -136,8 +146,15 @@ export default function ExploreMapScreen() {
         zoom: 16.5,
       };
     }
+    if (userCoords) {
+      return {
+        latitude: userCoords.lat,
+        longitude: userCoords.lng,
+        zoom: 13.5,
+      };
+    }
     return undefined;
-  }, [paramLat, paramLng, pinnedTargetListing]);
+  }, [paramLat, paramLng, pinnedTargetListing, userCoords]);
 
   const chipStyle = (active: boolean) => ({
     minHeight: 44,
@@ -312,6 +329,17 @@ export default function ExploreMapScreen() {
               {filterChips}
             </View>
           )}
+
+          <View
+            style={{
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: '#EADDDD',
+              backgroundColor: '#FFFFFF',
+              padding: 12,
+            }}>
+            <NearMeFilterBar />
+          </View>
 
           <OsmMap
             listings={mapListings}

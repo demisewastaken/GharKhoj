@@ -545,7 +545,7 @@ class InMemoryDb implements QueryableDb {
           const owner = this.users.find((u) => u.id === l.owner_id)!;
           const dist =
             campusLat !== null && campusLng !== null
-              ? haversineDistanceMeters(l.latitude, l.longitude, campusLat, campusLng)
+              ? Math.round(haversineDistanceMeters(l.latitude, l.longitude, campusLat, campusLng))
               : null;
           return {
             ...l,
@@ -572,6 +572,17 @@ class InMemoryDb implements QueryableDb {
           }
           return true;
         });
+
+      if (sql.includes('ORDER BY distance_meters ASC')) {
+        filtered.sort(
+          (a, b) =>
+            (a.distance_meters ?? Number.MAX_SAFE_INTEGER) -
+              (b.distance_meters ?? Number.MAX_SAFE_INTEGER) ||
+            b.created_at.getTime() - a.created_at.getTime(),
+        );
+      } else {
+        filtered.sort((a, b) => b.created_at.getTime() - a.created_at.getTime());
+      }
 
       return {
         rows: filtered as unknown as R[],
@@ -1407,6 +1418,167 @@ test('GET /api/v1/listings/:id/contact requires auth and reveals owner contact w
       headers: { authorization: `Bearer ${token}` },
     });
     assert.equal(badIdRes.statusCode, 400);
+  } finally {
+    await app.close();
+    await rm(uploadDir, { recursive: true, force: true });
+  }
+});
+
+test('GET /api/v1/listings supports PostGIS Near Me distance sorting and radiusKm filtering', async () => {
+  const uploadDir = await mkdtemp(path.join(os.tmpdir(), 'gharkhoj-near-me-'));
+  const db = new InMemoryDb();
+  const env: AppEnv = {
+    NODE_ENV: 'test',
+    HOST: '127.0.0.1',
+    PORT: 3001,
+    DATABASE_URL: 'postgres://test',
+    DATABASE_SSL: 'false',
+    JWT_SECRET: 'gharkhoj-test-secret-at-least-16-chars',
+    CORS_ORIGINS: '*',
+    WHATSAPP_ACCESS_TOKEN: '',
+    WHATSAPP_PHONE_NUMBER_ID: '',
+    WHATSAPP_OTP_TEMPLATE: 'authentication',
+    UPLOAD_DIR: uploadDir,
+    S3_BUCKET: '',
+    S3_ENDPOINT: '',
+    S3_REGION: 'auto',
+    S3_ACCESS_KEY_ID: '',
+    S3_SECRET_ACCESS_KEY: '',
+    S3_PUBLIC_BASE_URL: '',
+  };
+
+  const { app } = await buildApp(env, {
+    db,
+    otpRateLimiter: new SlidingWindowRateLimiter(5, 60_000),
+  });
+
+  try {
+    const otpReq = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/request-otp',
+      payload: { phoneE164: '+9779861122334' },
+    });
+    const verifyRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/verify-otp',
+      payload: {
+        phoneE164: '+9779861122334',
+        code: otpReq.json().devOtp as string,
+      },
+    });
+    const token = verifyRes.json().token as string;
+
+    const photoClose = await createPatternImageBase64('rings');
+    const photoMid = await createPatternImageBase64('checker');
+    const photoFar = await createPatternImageBase64('stripes');
+
+    // Reference user point: Pulchowk Campus (27.6818, 85.3188)
+    // 1. Far listing (~5.5 km north in Maharajgunj) created FIRST or LAST
+    const farRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/listings',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        category: 'room_flat',
+        title: 'Far Maharajgunj Flat',
+        municipality: 'Kathmandu',
+        toleLandmark: 'Maharajgunj Chowk',
+        description: 'North Kathmandu apartment.',
+        rentPaisa: 1800000,
+        latitude: 27.7365,
+        longitude: 85.3302,
+        captureSource: 'camera',
+        photoBase64: photoFar,
+        details: { amenities: ['wifi'] },
+      },
+    });
+    assert.equal(farRes.statusCode, 201, farRes.body);
+
+    // 2. Medium listing (~1.4 km away in Patan)
+    const midRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/listings',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        category: 'hostel',
+        title: 'Medium Patan Hostel',
+        municipality: 'Lalitpur',
+        toleLandmark: 'Mangal Bazar',
+        description: 'Convenient Lalitpur hostel.',
+        rentPaisa: 1000000,
+        latitude: 27.6732,
+        longitude: 85.3256,
+        captureSource: 'camera',
+        photoBase64: photoMid,
+        details: { amenities: ['wifi'] },
+      },
+    });
+    assert.equal(midRes.statusCode, 201, midRes.body);
+
+    // 3. Closest listing (~180 m from Pulchowk) created earliest or last, let's ensure distance order wins over created_at
+    const closeRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/listings',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        category: 'room_flat',
+        title: 'Nearest Pulchowk Studio',
+        municipality: 'Lalitpur',
+        toleLandmark: 'Pulchowk Gate',
+        description: '2 mins from campus.',
+        rentPaisa: 1100000,
+        latitude: 27.6805,
+        longitude: 85.3182,
+        captureSource: 'camera',
+        photoBase64: photoClose,
+        details: { amenities: ['wifi'] },
+      },
+    });
+    assert.equal(closeRes.statusCode, 201, closeRes.body);
+
+    // 1. Validation: sending lat without lng returns 400
+    const badCoordRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/listings?lat=27.6818',
+    });
+    assert.equal(badCoordRes.statusCode, 400);
+
+    // 2. Baseline query without lat/lng returns distanceMeters: null
+    const baselineRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/listings',
+    });
+    assert.equal(baselineRes.statusCode, 200);
+    for (const item of baselineRes.json().items as Array<{ distanceMeters: number | null }>) {
+      assert.equal(item.distanceMeters, null);
+    }
+
+    // 3. Near Me without radiusKm returns all 3 sorted nearest-first with integer distanceMeters
+    const sortedRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/listings?lat=27.6818&lng=85.3188',
+    });
+    assert.equal(sortedRes.statusCode, 200, sortedRes.body);
+    const sortedItems = sortedRes.json().items as Array<{ title: string; distanceMeters: number }>;
+    assert.equal(sortedItems.length, 3);
+    assert.equal(sortedItems[0]?.title, 'Nearest Pulchowk Studio');
+    assert.equal(sortedItems[1]?.title, 'Medium Patan Hostel');
+    assert.equal(sortedItems[2]?.title, 'Far Maharajgunj Flat');
+    assert.ok(sortedItems[0]!.distanceMeters < sortedItems[1]!.distanceMeters);
+    assert.ok(sortedItems[1]!.distanceMeters < sortedItems[2]!.distanceMeters);
+    assert.ok(sortedItems[0]!.distanceMeters < 500);
+
+    // 4. Near Me with radiusKm=2 excludes the 5.5 km listing and keeps only rooms within 2 km
+    const radiusRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/listings?lat=27.6818&lng=85.3188&radiusKm=2',
+    });
+    assert.equal(radiusRes.statusCode, 200, radiusRes.body);
+    const radiusItems = radiusRes.json().items as Array<{ title: string; distanceMeters: number }>;
+    assert.equal(radiusItems.length, 2);
+    assert.equal(radiusItems[0]?.title, 'Nearest Pulchowk Studio');
+    assert.equal(radiusItems[1]?.title, 'Medium Patan Hostel');
+    assert.ok(radiusItems.every((item) => item.distanceMeters <= 2000));
   } finally {
     await app.close();
     await rm(uploadDir, { recursive: true, force: true });
