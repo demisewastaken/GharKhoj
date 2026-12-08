@@ -21,26 +21,40 @@ export function OsmMap({
 }: OsmMapProps) {
   const { height: windowHeight } = useWindowDimensions();
   const campusLabel = getCampusLabel(selectedCampus);
-  const initialCenter: [number, number] = focusCoords
-    ? [focusCoords.longitude, focusCoords.latitude]
-    : [centerLng, centerLat];
-  const initialZoom = focusCoords?.zoom ?? zoom;
+  const targetLat = focusCoords?.latitude;
+  const targetLng = focusCoords?.longitude;
+  const targetZoom = focusCoords?.zoom ?? 16.5;
+  const targetKey =
+    targetLat !== undefined && targetLng !== undefined
+      ? `${focusedListingId ?? ''}:${targetLat}:${targetLng}:${targetZoom}`
+      : null;
+
+  const initialCenterRef = useRef<[number, number]>(
+    targetLat !== undefined && targetLng !== undefined
+      ? [targetLng, targetLat]
+      : [centerLng, centerLat],
+  );
+  const initialZoom = targetLat !== undefined && targetLng !== undefined ? targetZoom : zoom;
 
   const cameraRef = useRef<CameraRef | null>(null);
   const currentZoomRef = useRef<number>(initialZoom);
+  const lastFocusedTargetRef = useRef<string | null>(targetKey);
 
   useEffect(() => {
-    if (!focusCoords) {
+    if (!targetKey || targetLat === undefined || targetLng === undefined) {
       return;
     }
-    const nextZoom = focusCoords.zoom ?? 16.5;
-    currentZoomRef.current = nextZoom;
+    if (lastFocusedTargetRef.current === targetKey) {
+      return;
+    }
+    lastFocusedTargetRef.current = targetKey;
+    currentZoomRef.current = targetZoom;
     cameraRef.current?.flyTo({
-      center: [focusCoords.longitude, focusCoords.latitude],
-      zoom: nextZoom,
+      center: [targetLng, targetLat],
+      zoom: targetZoom,
       duration: 650,
     });
-  }, [focusCoords]);
+  }, [targetKey, targetLat, targetLng, targetZoom]);
 
   function handleZoomStep(delta: number) {
     const nextZoom = Math.min(18, Math.max(6, currentZoomRef.current + delta));
@@ -79,7 +93,7 @@ export function OsmMap({
         <Camera
           ref={cameraRef}
           initialViewState={{
-            center: initialCenter,
+            center: initialCenterRef.current,
             zoom: initialZoom,
           }}
           minZoom={6}

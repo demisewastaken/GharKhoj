@@ -154,7 +154,25 @@ export default function ListingDetailScreen() {
 
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
   const [measuredGalleryWidth, setMeasuredGalleryWidth] = useState<number | null>(null);
+  const mainScrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const galleryScrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
+
+  useEffect(() => {
+    mainScrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [listingId]);
+
+  const mapListings = useMemo(() => (listing ? [listing] : []), [listing]);
+  const mapFocusCoords = useMemo(
+    () =>
+      listing
+        ? {
+            latitude: listing.latitude,
+            longitude: listing.longitude,
+            zoom: 15.5,
+          }
+        : undefined,
+    [listing?.latitude, listing?.longitude],
+  );
 
   // Full-screen cross-platform pinch + pan + double-tap + button zoom lightbox
   const [zoomModalOpen, setZoomModalOpen] = useState(false);
@@ -549,6 +567,7 @@ export default function ListingDetailScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: '#FFF5F5', paddingTop: rootTopPad }}>
       <ScrollView
+        ref={mainScrollRef}
         style={{ flex: 1 }}
         nestedScrollEnabled
         contentContainerStyle={{
@@ -1312,14 +1331,10 @@ export default function ListingDetailScreen() {
             </View>
 
             <OsmMap
-              listings={[listing]}
+              listings={mapListings}
               selectedCampus={selectedCampus}
               focusedListingId={listing.id}
-              focusCoords={{
-                latitude: listing.latitude,
-                longitude: listing.longitude,
-                zoom: 15.5,
-              }}
+              focusCoords={mapFocusCoords}
               height={240}
             />
           </View>

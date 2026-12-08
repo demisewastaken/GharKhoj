@@ -27,10 +27,20 @@ export function OsmMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
+  const lastFocusedTargetRef = useRef<string | null>(null);
+  const lastOpenedPopupTargetRef = useRef<string | null>(null);
   const onSelectRef = useRef(onSelectListing);
   const onFocusRef = useRef(onFocusListing);
   onSelectRef.current = onSelectListing;
   onFocusRef.current = onFocusListing;
+
+  const targetLat = focusCoords?.latitude;
+  const targetLng = focusCoords?.longitude;
+  const targetZoom = focusCoords?.zoom ?? 16.5;
+  const targetKey =
+    targetLat !== undefined && targetLng !== undefined
+      ? `${focusedListingId ?? ''}:${targetLat}:${targetLng}:${targetZoom}`
+      : null;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -41,9 +51,10 @@ export function OsmMap({
     const highDpiRatio =
       typeof window !== 'undefined' ? Math.max(window.devicePixelRatio || 1, 2) : 2;
 
-    const initialLng = focusCoords?.longitude ?? centerLng;
-    const initialLat = focusCoords?.latitude ?? centerLat;
-    const initialZoom = focusCoords?.zoom ?? zoom;
+    const initialLng = targetLng ?? centerLng;
+    const initialLat = targetLat ?? centerLat;
+    const initialZoom = targetLat !== undefined && targetLng !== undefined ? targetZoom : zoom;
+    lastFocusedTargetRef.current = targetKey;
 
     const map = new maplibregl.Map({
       container,
@@ -63,24 +74,30 @@ export function OsmMap({
       markersRef.current = [];
       map.remove();
       mapRef.current = null;
+      lastFocusedTargetRef.current = null;
+      lastOpenedPopupTargetRef.current = null;
     };
-    // Initialize map once on mount; camera flies smoothly via focusCoords effect below
+    // Initialize map once on mount; camera updates only when primitive targetKey changes below
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !focusCoords) {
+    if (!map || !targetKey || targetLat === undefined || targetLng === undefined) {
+      return;
+    }
+    if (lastFocusedTargetRef.current === targetKey) {
       return;
     }
 
+    lastFocusedTargetRef.current = targetKey;
     map.flyTo({
-      center: [focusCoords.longitude, focusCoords.latitude],
-      zoom: focusCoords.zoom ?? 16.5,
+      center: [targetLng, targetLat],
+      zoom: targetZoom,
       essential: true,
       duration: 650,
     });
-  }, [focusCoords]);
+  }, [targetKey, targetLat, targetLng, targetZoom]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -118,7 +135,10 @@ export function OsmMap({
         onSelectRef.current?.(item);
       });
 
-      const popup = new maplibregl.Popup({ offset: 18 }).setDOMContent(popupNode);
+      const popup = new maplibregl.Popup({
+        offset: 18,
+        focusAfterOpen: false,
+      }).setDOMContent(popupNode);
 
       const marker = new maplibregl.Marker({
         color: '#A71930',
@@ -134,7 +154,10 @@ export function OsmMap({
 
       if (isFocused) {
         marker.getElement().style.filter = 'drop-shadow(0 0 6px rgba(167, 25, 48, 0.65))';
-        marker.togglePopup();
+        if (lastOpenedPopupTargetRef.current !== item.id) {
+          lastOpenedPopupTargetRef.current = item.id;
+          marker.togglePopup();
+        }
       }
 
       return marker;
