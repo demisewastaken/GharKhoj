@@ -119,4 +119,22 @@ export const DeleteListingResponseSchema = z.object({
   id: z.string().uuid(),
 });
 
+export const SavedListingsResponseSchema = z.object({
+  listings: z.array(ListingResponseSchema),
+  savedIds: z.array(z.string().uuid()),
+});
+
+export const SaveToggleResponseSchema = z.object({
+  saved: z.boolean(),
+  listingId: z.string().uuid(),
+});
+
+export const SyncSavedListingsBodySchema = z.object({
+  listingIds: z.array(z.string().uuid()).max(50),
+});
+
+export const SyncSavedListingsResponseSchema = z.object({
+  savedIds: z.array(z.string().uuid()),
+});
+
 export type Listing = z.infer<typeof ListingSchema>;

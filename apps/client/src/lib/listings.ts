@@ -758,3 +758,74 @@ export async function deleteListing(token: string, listingId: string): Promise<v
     throw new Error(errBody.message ?? errBody.error ?? `Delete failed (${response.status})`);
   }
 }
+
+export async function fetchSavedListings(token: string): Promise<{
+  listings: RoomListing[];
+  savedIds: string[];
+}> {
+  const response = await fetchWithRetry(`${API_BASE_URL}/api/v1/listings/saved`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  handleAuthResponseStatus(response.status);
+  if (!response.ok) {
+    throw new Error(`Failed to load saved listings (${response.status})`);
+  }
+  return (await response.json()) as { listings: RoomListing[]; savedIds: string[] };
+}
+
+export async function saveListingRemote(
+  token: string,
+  listingId: string,
+): Promise<{ saved: boolean; listingId: string }> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/listings/${encodeURIComponent(listingId)}/save`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  handleAuthResponseStatus(response.status);
+  if (!response.ok) {
+    const errBody = (await response.json().catch(() => ({}))) as { message?: string; error?: string };
+    throw new Error(errBody.message ?? errBody.error ?? `Failed to save listing (${response.status})`);
+  }
+  return (await response.json()) as { saved: boolean; listingId: string };
+}
+
+export async function unsaveListingRemote(
+  token: string,
+  listingId: string,
+): Promise<{ saved: boolean; listingId: string }> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/listings/${encodeURIComponent(listingId)}/save`, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  handleAuthResponseStatus(response.status);
+  if (!response.ok) {
+    const errBody = (await response.json().catch(() => ({}))) as { message?: string; error?: string };
+    throw new Error(errBody.message ?? errBody.error ?? `Failed to remove saved listing (${response.status})`);
+  }
+  return (await response.json()) as { saved: boolean; listingId: string };
+}
+
+export async function syncSavedListings(
+  token: string,
+  listingIds: string[],
+): Promise<{ savedIds: string[] }> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/listings/saved/sync`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ listingIds: listingIds.slice(0, 50) }),
+  });
+  handleAuthResponseStatus(response.status);
+  if (!response.ok) {
+    throw new Error(`Failed to sync saved listings (${response.status})`);
+  }
+  return (await response.json()) as { savedIds: string[] };
+}

@@ -62,6 +62,17 @@ export async function ensureListingsSchema(pool: QueryableDb): Promise<void> {
        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
      )`,
   );
+  await pool.query(
+    `CREATE TABLE IF NOT EXISTS saved_listings (
+       user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+       listing_id UUID NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+       PRIMARY KEY (user_id, listing_id)
+     )`,
+  );
+  await pool.query(
+    `CREATE INDEX IF NOT EXISTS idx_saved_listings_user_created ON saved_listings (user_id, created_at DESC)`,
+  );
 }
 
 export async function checkDatabaseHealth(pool: QueryableDb): Promise<DatabaseHealthResult> {

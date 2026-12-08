@@ -67,6 +67,7 @@ class InMemoryDb implements QueryableDb {
   users: MemUser[] = [];
   otps: MemOtp[] = [];
   listings: MemListing[] = [];
+  savedListings: Array<{ user_id: string; listing_id: string; created_at: Date }> = [];
   callLogs: Array<{ id: string; listing_id: string; caller_id: string; created_at: Date }> = [];
   mediaBlobs = new Map<string, { content_type: string; data: Buffer }>();
 
@@ -90,7 +91,9 @@ class InMemoryDb implements QueryableDb {
     if (
       sql.startsWith('ALTER TABLE listings ADD COLUMN IF NOT EXISTS') ||
       sql.startsWith('ALTER TABLE users ADD COLUMN IF NOT EXISTS') ||
-      sql.startsWith('CREATE TABLE IF NOT EXISTS media_blobs')
+      sql.startsWith('CREATE TABLE IF NOT EXISTS media_blobs') ||
+      sql.startsWith('CREATE TABLE IF NOT EXISTS saved_listings') ||
+      sql.startsWith('CREATE INDEX IF NOT EXISTS idx_saved_listings_user_created')
     ) {
       return { rows: [], rowCount: 0, command: 'DDL', oid: 0, fields: [] };
     }
@@ -358,6 +361,88 @@ class InMemoryDb implements QueryableDb {
         oid: 0,
         fields: [],
       };
+    }
+
+    if (sql.startsWith('SELECT id FROM listings WHERE id = $1')) {
+      const [id] = values as [string];
+      const found = this.listings.find((l) => l.id === id);
+      return {
+        rows: found ? ([{ id: found.id }] as unknown as R[]) : [],
+        rowCount: found ? 1 : 0,
+        command: 'SELECT',
+        oid: 0,
+        fields: [],
+      };
+    }
+
+    if (sql.includes('FROM saved_listings s JOIN listings l ON l.id = s.listing_id')) {
+      const [userId] = values as [string];
+      const rows = this.savedListings
+        .filter((s) => s.user_id === userId)
+        .sort((a, b) => b.created_at.getTime() - a.created_at.getTime())
+        .map((s) => this.listings.find((l) => l.id === s.listing_id))
+        .filter((l): l is MemListing => Boolean(l))
+        .map((l) => {
+          const owner = this.users.find((u) => u.id === l.owner_id)!;
+          return {
+            ...l,
+            owner_phone_e164: owner.phone_e164,
+            median_rent_paisa: this.medianFor(l.municipality, l.category),
+            distance_meters: null,
+          };
+        });
+      return { rows: rows as unknown as R[], rowCount: rows.length, command: 'SELECT', oid: 0, fields: [] };
+    }
+
+    if (sql.startsWith('INSERT INTO saved_listings (user_id, listing_id) SELECT $1, l.id')) {
+      const [userId, candidateIds] = values as [string, string[]];
+      for (const candidateId of candidateIds) {
+        const listingExists = this.listings.some((l) => l.id === candidateId);
+        const alreadySaved = this.savedListings.some(
+          (s) => s.user_id === userId && s.listing_id === candidateId,
+        );
+        if (listingExists && !alreadySaved) {
+          this.savedListings.push({
+            user_id: userId,
+            listing_id: candidateId,
+            created_at: new Date(),
+          });
+        }
+      }
+      return { rows: [], rowCount: 0, command: 'INSERT', oid: 0, fields: [] };
+    }
+
+    if (sql.startsWith('INSERT INTO saved_listings (user_id, listing_id) VALUES ($1, $2)')) {
+      const [userId, listingId] = values as [string, string];
+      const alreadySaved = this.savedListings.some(
+        (s) => s.user_id === userId && s.listing_id === listingId,
+      );
+      if (!alreadySaved) {
+        this.savedListings.push({
+          user_id: userId,
+          listing_id: listingId,
+          created_at: new Date(),
+        });
+      }
+      return { rows: [], rowCount: 1, command: 'INSERT', oid: 0, fields: [] };
+    }
+
+    if (sql.startsWith('SELECT listing_id FROM saved_listings WHERE user_id = $1')) {
+      const [userId] = values as [string];
+      const rows = this.savedListings
+        .filter((s) => s.user_id === userId)
+        .sort((a, b) => b.created_at.getTime() - a.created_at.getTime())
+        .map((s) => ({ listing_id: s.listing_id }));
+      return { rows: rows as unknown as R[], rowCount: rows.length, command: 'SELECT', oid: 0, fields: [] };
+    }
+
+    if (sql.startsWith('DELETE FROM saved_listings WHERE user_id = $1 AND listing_id = $2')) {
+      const [userId, listingId] = values as [string, string];
+      const before = this.savedListings.length;
+      this.savedListings = this.savedListings.filter(
+        (s) => !(s.user_id === userId && s.listing_id === listingId),
+      );
+      return { rows: [], rowCount: before - this.savedListings.length, command: 'DELETE', oid: 0, fields: [] };
     }
 
     if (sql.startsWith('SELECT l.id, u.phone_e164 FROM listings l JOIN users u ON u.id = l.owner_id WHERE l.id = $1')) {
@@ -1032,6 +1117,161 @@ test('Production OTP request falls back gracefully to demo mode when WhatsApp ke
     assert.equal(verifyRes.statusCode, 200, verifyRes.body);
     assert.ok(verifyRes.json().token);
     assert.equal(verifyRes.json().user.maskedPhone, '98********');
+  } finally {
+    await app.close();
+    await rm(uploadDir, { recursive: true, force: true });
+  }
+});
+
+test('saved shortlist save, guest sync, list saved, and unsave flow works', async () => {
+  const uploadDir = await mkdtemp(path.join(os.tmpdir(), 'gharkhoj-saved-'));
+  const db = new InMemoryDb();
+  const env: AppEnv = {
+    NODE_ENV: 'test',
+    HOST: '127.0.0.1',
+    PORT: 3001,
+    DATABASE_URL: 'postgres://test',
+    DATABASE_SSL: 'false',
+    JWT_SECRET: 'gharkhoj-test-secret-at-least-16-chars',
+    CORS_ORIGINS: '*',
+    WHATSAPP_ACCESS_TOKEN: '',
+    WHATSAPP_PHONE_NUMBER_ID: '',
+    WHATSAPP_OTP_TEMPLATE: 'authentication',
+    UPLOAD_DIR: uploadDir,
+    S3_BUCKET: '',
+    S3_ENDPOINT: '',
+    S3_REGION: 'auto',
+    S3_ACCESS_KEY_ID: '',
+    S3_SECRET_ACCESS_KEY: '',
+    S3_PUBLIC_BASE_URL: '',
+  };
+
+  const { app } = await buildApp(env, {
+    db,
+    otpRateLimiter: new SlidingWindowRateLimiter(3, 60_000),
+  });
+
+  try {
+    const otpReq = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/request-otp',
+      payload: { phoneE164: '+9779841223344' },
+    });
+    assert.equal(otpReq.statusCode, 200, otpReq.body);
+    const verifyRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/verify-otp',
+      payload: {
+        phoneE164: '+9779841223344',
+        code: otpReq.json().devOtp as string,
+      },
+    });
+    assert.equal(verifyRes.statusCode, 200, verifyRes.body);
+    const token = verifyRes.json().token as string;
+    const photo1 = await createPatternImageBase64('rings');
+    const photo2 = await createPatternImageBase64('waves');
+
+    const createOne = await app.inject({
+      method: 'POST',
+      url: '/api/v1/listings',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        category: 'room_flat',
+        title: 'Bright Single Room near Pulchowk',
+        municipality: 'Lalitpur',
+        toleLandmark: 'Pulchowk Gate',
+        description: 'Quiet single room with Wi-Fi and attached balcony.',
+        rentPaisa: 1200000,
+        latitude: 27.6805,
+        longitude: 85.3185,
+        captureSource: 'camera',
+        photoBase64: photo1,
+        details: { amenities: ['wifi', 'balcony'] },
+      },
+    });
+    assert.equal(createOne.statusCode, 201, createOne.body);
+    const listingOneId = createOne.json().id as string;
+
+    const createTwo = await app.inject({
+      method: 'POST',
+      url: '/api/v1/listings',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        category: 'hostel',
+        title: 'Himalaya Student Hostel',
+        municipality: 'Kathmandu',
+        toleLandmark: 'Thapathali',
+        description: 'Shared dorm near IOE Thapathali campus.',
+        rentPaisa: 950000,
+        latitude: 27.6938,
+        longitude: 85.3193,
+        captureSource: 'camera',
+        photoBase64: photo2,
+        details: { amenities: ['wifi'] },
+      },
+    });
+    assert.equal(createTwo.statusCode, 201, createTwo.body);
+    const listingTwoId = createTwo.json().id as string;
+
+    // 1. Save listing 1
+    const saveRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/listings/${listingOneId}/save`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    assert.equal(saveRes.statusCode, 200, saveRes.body);
+    assert.deepEqual(saveRes.json(), { saved: true, listingId: listingOneId });
+
+    // 2. Saving nonexistent listing returns 404
+    const saveMissing = await app.inject({
+      method: 'POST',
+      url: `/api/v1/listings/${crypto.randomUUID()}/save`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    assert.equal(saveMissing.statusCode, 404);
+
+    // 3. Sync guest IDs (listing 2 + nonexistent UUID + duplicate listing 1)
+    const syncRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/listings/saved/sync',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        listingIds: [listingOneId, listingTwoId, crypto.randomUUID()],
+      },
+    });
+    assert.equal(syncRes.statusCode, 200, syncRes.body);
+    const syncedIds = syncRes.json().savedIds as string[];
+    assert.equal(syncedIds.length, 2);
+    assert.ok(syncedIds.includes(listingOneId));
+    assert.ok(syncedIds.includes(listingTwoId));
+
+    // 4. Fetch GET /api/v1/listings/saved (verifying route order doesn't hit /listings/:id)
+    const savedListRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/listings/saved',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    assert.equal(savedListRes.statusCode, 200, savedListRes.body);
+    const savedBody = savedListRes.json();
+    assert.equal(savedBody.listings.length, 2);
+    assert.equal(savedBody.savedIds.length, 2);
+
+    // 5. Unsave listing 1
+    const unsaveRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/v1/listings/${listingOneId}/save`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    assert.equal(unsaveRes.statusCode, 200, unsaveRes.body);
+    assert.deepEqual(unsaveRes.json(), { saved: false, listingId: listingOneId });
+
+    const afterUnsaveRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/listings/saved',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    assert.equal(afterUnsaveRes.statusCode, 200);
+    assert.deepEqual(afterUnsaveRes.json().savedIds, [listingTwoId]);
   } finally {
     await app.close();
     await rm(uploadDir, { recursive: true, force: true });

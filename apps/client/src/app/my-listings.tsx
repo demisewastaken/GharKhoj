@@ -12,17 +12,22 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { HeartIcon } from '@/components/heart-icon';
+import { ListingCard } from '@/components/listing-card';
 import { TempleSkylineBackdrop } from '@/components/temple-skyline-backdrop';
 import { useAuth } from '@/lib/auth';
 import { getListingImageSource } from '@/lib/listing-placeholders';
 import {
   deleteListing,
+  fetchListings,
   fetchMyListings,
   formatCategoryLabel,
+  SAMPLE_LISTINGS,
   type RoomListing,
 } from '@/lib/listings';
 import { useListingsCache } from '@/lib/listings-cache';
 import { formatPaisaToNpr } from '@/lib/money';
+import { useSavedListings } from '@/lib/saved-listings';
 
 export default function MyListingsScreen() {
   const router = useRouter();
@@ -33,14 +38,21 @@ export default function MyListingsScreen() {
 
   const { token, user } = useAuth();
   const { upsertListings } = useListingsCache();
+  const { savedIds, savedListings, loading: savedLoading, refreshSaved } = useSavedListings();
+  const [activeTab, setActiveTab] = useState<'saved' | 'mine'>(token ? 'mine' : 'saved');
   const [items, setItems] = useState<RoomListing[]>([]);
+  const [guestCatalog, setGuestCatalog] = useState<RoomListing[]>(SAMPLE_LISTINGS);
+  const [guestCatalogLoading, setGuestCatalogLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const loadMine = useCallback(async () => {
-    if (!token) return;
+    if (!token) {
+      setItems([]);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -54,9 +66,45 @@ export default function MyListingsScreen() {
     }
   }, [token, upsertListings]);
 
+  const loadGuestCatalog = useCallback(async () => {
+    if (token || savedIds.length === 0) {
+      return;
+    }
+    setGuestCatalogLoading(true);
+    try {
+      const remote = await fetchListings({ limit: 50 });
+      setGuestCatalog(remote);
+      upsertListings(remote);
+    } catch {
+      // Fall back to bundled sample listings when offline.
+    } finally {
+      setGuestCatalogLoading(false);
+    }
+  }, [savedIds.length, token, upsertListings]);
+
   useEffect(() => {
     void loadMine();
   }, [loadMine]);
+
+  useEffect(() => {
+    void loadGuestCatalog();
+  }, [loadGuestCatalog]);
+
+  const displayedSavedListings: RoomListing[] = (() => {
+    if (token && user) {
+      return savedListings;
+    }
+    const byId = new Map<string, RoomListing>();
+    for (const item of SAMPLE_LISTINGS) {
+      byId.set(item.id, item);
+    }
+    for (const item of guestCatalog) {
+      byId.set(item.id, item);
+    }
+    return savedIds
+      .map((id) => byId.get(id))
+      .filter((item): item is RoomListing => Boolean(item));
+  })();
 
   async function executeRemove(listingId: string) {
     if (!token) return;
@@ -128,14 +176,14 @@ export default function MyListingsScreen() {
             }}>
             <View style={{ minWidth: 200, flex: 1, flexShrink: 1 }}>
               <Text style={{ fontSize: isMobile ? 18 : 20, fontWeight: '700', color: '#242424' }}>
-                My Listings
+                My Shortlist &amp; Listings
               </Text>
               <Text style={{ marginTop: 2, fontSize: isMobile ? 12 : 14, color: '#5C5454' }}>
-                Manage your uploaded rooms, hostels, and verified photos.
+                View your saved rooms or manage your uploaded listings and verified photos.
               </Text>
             </View>
-            {token && (
-              <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {token && (
                 <Pressable
                   onPress={() => router.push('/login')}
                   style={{
@@ -150,25 +198,181 @@ export default function MyListingsScreen() {
                   }}>
                   <Text style={{ fontSize: 12, fontWeight: '600', color: '#242424' }}>Account</Text>
                 </Pressable>
-                <Pressable
-                  onPress={() => void loadMine()}
+              )}
+              <Pressable
+                onPress={() => {
+                  if (activeTab === 'saved') {
+                    if (token) {
+                      void refreshSaved();
+                    } else {
+                      void loadGuestCatalog();
+                    }
+                  } else {
+                    void loadMine();
+                  }
+                }}
+                style={{
+                  minHeight: 44,
+                  justifyContent: 'center',
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: '#EADDDD',
+                  backgroundColor: '#FFFFFF',
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                }}>
+                <Text style={{ fontSize: 12, fontWeight: '600', color: '#A71930' }}>Refresh</Text>
+              </Pressable>
+            </View>
+          </View>
+
+          {/* Segmented Section Tabs: Saved Shortlist | My Uploaded */}
+          <View
+            style={{
+              flexDirection: 'row',
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: '#EADDDD',
+              backgroundColor: '#FFFFFF',
+              padding: 6,
+              gap: 6,
+            }}>
+            <Pressable
+              accessibilityRole="tab"
+              accessibilityState={{ selected: activeTab === 'saved' }}
+              onPress={() => setActiveTab('saved')}
+              style={{
+                minHeight: 44,
+                flex: 1,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+                borderRadius: 12,
+                paddingHorizontal: 10,
+                paddingVertical: 8,
+                backgroundColor: activeTab === 'saved' ? '#A71930' : 'transparent',
+              }}>
+              <HeartIcon
+                filled={activeTab === 'saved' || savedIds.length > 0}
+                size={15}
+                color={activeTab === 'saved' ? '#FFFFFF' : '#A71930'}
+                innerBg="#FFFFFF"
+              />
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontWeight: '700',
+                  color: activeTab === 'saved' ? '#FFFFFF' : '#242424',
+                }}>
+                Saved Shortlist ({savedIds.length})
+              </Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="tab"
+              accessibilityState={{ selected: activeTab === 'mine' }}
+              onPress={() => setActiveTab('mine')}
+              style={{
+                minHeight: 44,
+                flex: 1,
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderRadius: 12,
+                paddingHorizontal: 10,
+                paddingVertical: 8,
+                backgroundColor: activeTab === 'mine' ? '#A71930' : 'transparent',
+              }}>
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontWeight: '700',
+                  color: activeTab === 'mine' ? '#FFFFFF' : '#242424',
+                }}>
+                My Uploaded ({token ? items.length : 0})
+              </Text>
+            </Pressable>
+          </View>
+
+          {activeTab === 'saved' ? (
+            <View style={{ gap: 14 }}>
+              {(!token || !user) && (
+                <View
                   style={{
-                    minHeight: 44,
-                    justifyContent: 'center',
-                    borderRadius: 12,
+                    flexDirection: isHorizontalRow ? 'row' : 'column',
+                    alignItems: isHorizontalRow ? 'center' : 'stretch',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    borderRadius: 14,
+                    borderWidth: 1,
+                    borderColor: '#F3D0D5',
+                    backgroundColor: '#FCEBED',
+                    paddingHorizontal: 14,
+                    paddingVertical: 12,
+                  }}>
+                  <Text style={{ flex: 1, fontSize: 12, fontWeight: '500', color: '#242424' }}>
+                    {savedIds.length > 0
+                      ? 'Shortlist saved on this device. Sign in to sync across web & Android.'
+                      : 'Save rooms with the heart icon while browsing, or sign in to sync your shortlist.'}
+                  </Text>
+                  <Pressable
+                    onPress={() => router.push('/login')}
+                    style={{
+                      minHeight: 40,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderRadius: 10,
+                      backgroundColor: '#A71930',
+                      paddingHorizontal: 14,
+                      paddingVertical: 8,
+                    }}>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#FFFFFF' }}>
+                      Sign In
+                    </Text>
+                  </Pressable>
+                </View>
+              )}
+
+              {(savedLoading || guestCatalogLoading) && displayedSavedListings.length === 0 ? (
+                <Text style={{ fontSize: 14, color: '#5C5454' }}>Loading saved shortlist...</Text>
+              ) : displayedSavedListings.length === 0 ? (
+                <View
+                  style={{
+                    alignItems: 'center',
+                    gap: 12,
+                    borderRadius: 16,
                     borderWidth: 1,
                     borderColor: '#EADDDD',
                     backgroundColor: '#FFFFFF',
-                    paddingHorizontal: 14,
-                    paddingVertical: 8,
+                    padding: 24,
                   }}>
-                  <Text style={{ fontSize: 12, fontWeight: '600', color: '#A71930' }}>Refresh</Text>
-                </Pressable>
-              </View>
-            )}
-          </View>
-
-          {!token || !user ? (
+                  <Text style={{ textAlign: 'center', fontSize: 14, color: '#5C5454' }}>
+                    Your saved shortlist is empty. Tap the heart icon on any room or hostel to save
+                    it here.
+                  </Text>
+                  <Pressable
+                    onPress={() => router.replace('/')}
+                    style={{
+                      minHeight: 44,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderRadius: 12,
+                      backgroundColor: '#A71930',
+                      paddingHorizontal: 20,
+                      paddingVertical: 10,
+                    }}>
+                    <Text style={{ fontSize: 14, fontWeight: '600', color: '#FFFFFF' }}>
+                      Browse Listings
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : (
+                displayedSavedListings.map((listing) => (
+                  <ListingCard key={listing.id} listing={listing} />
+                ))
+              )}
+            </View>
+          ) : !token || !user ? (
             <View
               style={{
                 alignItems: 'center',

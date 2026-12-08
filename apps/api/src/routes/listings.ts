@@ -13,6 +13,10 @@ import {
   ListListingsQuerySchema,
   ListingParamsSchema,
   ListingResponseSchema,
+  SavedListingsResponseSchema,
+  SaveToggleResponseSchema,
+  SyncSavedListingsBodySchema,
+  SyncSavedListingsResponseSchema,
   type Listing,
   type ListingCategory,
   type ListingDetails,
@@ -307,6 +311,171 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
 
         return {
           items: result.rows.map((row) => mapListingRow(row, deps.storage)),
+        };
+      },
+    );
+
+    app.get(
+      '/listings/saved',
+      {
+        preHandler: requireAuth,
+        schema: {
+          response: {
+            200: SavedListingsResponseSchema,
+            401: ErrorResponseSchema,
+          },
+        },
+      },
+      async (request, reply) => {
+        const authUser = request.user;
+        if (!authUser) {
+          return reply.code(401).send({ error: 'Unauthorized' });
+        }
+
+        const result = await deps.db.query<ListingRow>(
+          `WITH benchmarks AS (
+             SELECT municipality, category,
+                    PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY rent_paisa) AS median_rent_paisa
+             FROM listings
+             GROUP BY municipality, category
+           )
+           SELECT l.id, l.owner_id, l.category, l.title, l.municipality, l.tole_landmark,
+                  l.description, l.rent_paisa, l.latitude, l.longitude,
+                  l.capture_source, l.photo_path, l.photo_urls, l.details, u.phone_e164 AS owner_phone_e164,
+                  b.median_rent_paisa,
+                  NULL::double precision AS distance_meters,
+                  l.created_at
+           FROM saved_listings s
+           JOIN listings l ON l.id = s.listing_id
+           JOIN users u ON u.id = l.owner_id
+           LEFT JOIN benchmarks b ON b.municipality = l.municipality AND b.category = l.category
+           WHERE s.user_id = $1
+           ORDER BY s.created_at DESC`,
+          [authUser.id],
+        );
+
+        const listings = result.rows.map((row) => mapListingRow(row, deps.storage));
+        return {
+          listings,
+          savedIds: listings.map((item) => item.id),
+        };
+      },
+    );
+
+    app.post(
+      '/listings/saved/sync',
+      {
+        preHandler: requireAuth,
+        schema: {
+          body: SyncSavedListingsBodySchema,
+          response: {
+            200: SyncSavedListingsResponseSchema,
+            401: ErrorResponseSchema,
+          },
+        },
+      },
+      async (request, reply) => {
+        const authUser = request.user;
+        if (!authUser) {
+          return reply.code(401).send({ error: 'Unauthorized' });
+        }
+
+        const uniqueIds = Array.from(new Set(request.body.listingIds));
+        if (uniqueIds.length > 0) {
+          await deps.db.query(
+            `INSERT INTO saved_listings (user_id, listing_id)
+             SELECT $1, l.id
+             FROM listings l
+             WHERE l.id = ANY($2::uuid[])
+             ON CONFLICT (user_id, listing_id) DO NOTHING`,
+            [authUser.id, uniqueIds],
+          );
+        }
+
+        const merged = await deps.db.query<{ listing_id: string }>(
+          `SELECT listing_id
+           FROM saved_listings
+           WHERE user_id = $1
+           ORDER BY created_at DESC`,
+          [authUser.id],
+        );
+
+        return {
+          savedIds: merged.rows.map((row) => row.listing_id),
+        };
+      },
+    );
+
+    app.post(
+      '/listings/:id/save',
+      {
+        preHandler: requireAuth,
+        schema: {
+          params: ListingParamsSchema,
+          response: {
+            200: SaveToggleResponseSchema,
+            401: ErrorResponseSchema,
+            404: ErrorResponseSchema,
+          },
+        },
+      },
+      async (request, reply) => {
+        const authUser = request.user;
+        if (!authUser) {
+          return reply.code(401).send({ error: 'Unauthorized' });
+        }
+
+        const { id } = request.params;
+        const existing = await deps.db.query<{ id: string }>(
+          `SELECT id FROM listings WHERE id = $1`,
+          [id],
+        );
+        if (existing.rows.length === 0) {
+          return reply.code(404).send({ error: 'Listing not found' });
+        }
+
+        await deps.db.query(
+          `INSERT INTO saved_listings (user_id, listing_id)
+           VALUES ($1, $2)
+           ON CONFLICT (user_id, listing_id) DO NOTHING`,
+          [authUser.id, id],
+        );
+
+        return {
+          saved: true,
+          listingId: id,
+        };
+      },
+    );
+
+    app.delete(
+      '/listings/:id/save',
+      {
+        preHandler: requireAuth,
+        schema: {
+          params: ListingParamsSchema,
+          response: {
+            200: SaveToggleResponseSchema,
+            401: ErrorResponseSchema,
+          },
+        },
+      },
+      async (request, reply) => {
+        const authUser = request.user;
+        if (!authUser) {
+          return reply.code(401).send({ error: 'Unauthorized' });
+        }
+
+        const { id } = request.params;
+        await deps.db.query(
+          `DELETE FROM saved_listings
+           WHERE user_id = $1 AND listing_id = $2`,
+          [authUser.id, id],
+        );
+
+        return {
+          saved: false,
+          listingId: id,
         };
       },
     );

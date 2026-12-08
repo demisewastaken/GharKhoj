@@ -2,8 +2,10 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Image, Linking, Pressable, Text, useWindowDimensions, View } from 'react-native';
 
+import { HeartIcon } from '@/components/heart-icon';
 import { PriceSignalBadge } from '@/components/price-signal-badge';
 import { useAuth } from '@/lib/auth';
+import { useSavedListings } from '@/lib/saved-listings';
 import { getListingImageSource } from '@/lib/listing-placeholders';
 import {
   type CampusId,
@@ -71,8 +73,10 @@ export function ListingCard({
   const { width } = useWindowDimensions();
   const isHorizontalRow = width >= 768;
   const { token } = useAuth();
+  const { isSaved, toggleSave } = useSavedListings();
   const [calling, setCalling] = useState(false);
   const [callError, setCallError] = useState<string | null>(null);
+  const saved = isSaved(listing.id);
 
   const { source: imageSource, photoCount } = getListingImageSource(listing);
   const campusLabel = getCampusLabel(selectedCampus);
@@ -133,41 +137,77 @@ export function ListingCard({
           flexDirection: isHorizontalRow ? 'row' : 'column',
           gap: isHorizontalRow ? 16 : 0,
         }}>
-        {/* Property Photo Thumbnail (tappable -> detail) */}
-        <Pressable
-          onPress={openDetail}
+        {/* Property Photo Thumbnail (tappable -> detail) + Favorite Heart Overlay */}
+        <View
           style={{
             position: 'relative',
             width: isHorizontalRow ? 240 : '100%',
             height: isHorizontalRow ? 192 : 195,
-            borderRadius: 12,
-            overflow: 'hidden',
-            borderWidth: 1,
-            borderColor: '#F0E6E6',
-            backgroundColor: '#FAF6F6',
           }}>
-          <Image
-            source={imageSource}
-            style={{ width: '100%', height: isHorizontalRow ? 192 : 195, borderRadius: 12 }}
-            resizeMode="cover"
-          />
-          {photoCount > 1 && (
-            <View
-              style={{
-                position: 'absolute',
-                right: 8,
-                bottom: 8,
-                backgroundColor: 'rgba(0, 0, 0, 0.75)',
-                borderRadius: 999,
-                paddingHorizontal: 10,
-                paddingVertical: 4,
-              }}>
-              <Text style={{ fontSize: 11, fontWeight: '700', color: '#FFFFFF' }}>
-                {photoCount} Photos
-              </Text>
-            </View>
-          )}
-        </Pressable>
+          <Pressable
+            onPress={openDetail}
+            style={{
+              width: '100%',
+              height: isHorizontalRow ? 192 : 195,
+              borderRadius: 12,
+              overflow: 'hidden',
+              borderWidth: 1,
+              borderColor: '#F0E6E6',
+              backgroundColor: '#FAF6F6',
+            }}>
+            <Image
+              source={imageSource}
+              style={{ width: '100%', height: isHorizontalRow ? 192 : 195, borderRadius: 12 }}
+              resizeMode="cover"
+            />
+            {photoCount > 1 && (
+              <View
+                style={{
+                  position: 'absolute',
+                  right: 8,
+                  bottom: 8,
+                  backgroundColor: 'rgba(0, 0, 0, 0.75)',
+                  borderRadius: 999,
+                  paddingHorizontal: 10,
+                  paddingVertical: 4,
+                }}>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#FFFFFF' }}>
+                  {photoCount} Photos
+                </Text>
+              </View>
+            )}
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={saved ? 'Remove from saved shortlist' : 'Save listing to shortlist'}
+            hitSlop={8}
+            onPress={(e) => {
+              e.stopPropagation?.();
+              void toggleSave(listing.id);
+            }}
+            style={{
+              position: 'absolute',
+              top: 10,
+              right: 10,
+              width: 38,
+              height: 38,
+              borderRadius: 19,
+              backgroundColor: '#FFFFFF',
+              borderWidth: 1,
+              borderColor: saved ? '#F3D0D5' : '#EADDDD',
+              alignItems: 'center',
+              justifyContent: 'center',
+              zIndex: 3,
+              elevation: 3,
+            }}>
+            <HeartIcon
+              filled={saved}
+              size={18}
+              color={saved ? '#A71930' : '#1F1A1A'}
+              innerBg="#FFFFFF"
+            />
+          </Pressable>
+        </View>
 
         {/* Listing Details: NEVER use flex: 1 when stacked vertically on mobile (prevents Android Yoga 0px collapse) */}
         <View

@@ -17,9 +17,11 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { HeartIcon } from '@/components/heart-icon';
 import { OsmMap } from '@/components/osm-map';
 import { PriceSignalBadge } from '@/components/price-signal-badge';
 import { useAuth } from '@/lib/auth';
+import { useSavedListings } from '@/lib/saved-listings';
 import { getListingGallerySources } from '@/lib/listing-placeholders';
 import {
   type CampusId,
@@ -448,6 +450,8 @@ export default function ListingDetailScreen() {
   }
 
   const gallerySources = getListingGallerySources(listing);
+  const { isSaved, toggleSave } = useSavedListings();
+  const saved = isSaved(listing.id);
   const safeActiveIndex = Math.min(activePhotoIndex, gallerySources.length - 1);
   const safeModalIndex = Math.min(modalPhotoIndex, gallerySources.length - 1);
   const details = listing.details ?? { amenities: [] };
@@ -483,6 +487,7 @@ export default function ListingDetailScreen() {
           <View
             style={{
               flexDirection: 'row',
+              flexWrap: 'wrap',
               alignItems: 'center',
               justifyContent: 'space-between',
               gap: 8,
@@ -504,26 +509,61 @@ export default function ListingDetailScreen() {
               </Text>
             </Pressable>
 
-            <Pressable
-              onPress={handleShowOnMap}
-              style={{
-                minHeight: 44,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 6,
-                borderRadius: 12,
-                borderWidth: 1,
-                borderColor: '#A71930',
-                backgroundColor: '#FCEBED',
-                paddingHorizontal: 16,
-                paddingVertical: 8,
-              }}>
-              <MapPinIcon />
-              <Text style={{ fontSize: 12, fontWeight: '700', color: '#A71930' }}>
-                Show on Map
-              </Text>
-            </Pressable>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={saved ? 'Remove from saved shortlist' : 'Save listing'}
+                onPress={() => void toggleSave(listing.id)}
+                style={{
+                  minHeight: 44,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: saved ? '#A71930' : '#F3D0D5',
+                  backgroundColor: saved ? '#A71930' : '#FFFFFF',
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                }}>
+                <HeartIcon
+                  filled={saved}
+                  size={16}
+                  color={saved ? '#FFFFFF' : '#A71930'}
+                  innerBg="#FFFFFF"
+                />
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: '700',
+                    color: saved ? '#FFFFFF' : '#A71930',
+                  }}>
+                  {saved ? 'Saved' : 'Save'}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={handleShowOnMap}
+                style={{
+                  minHeight: 44,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: '#A71930',
+                  backgroundColor: '#FCEBED',
+                  paddingHorizontal: 16,
+                  paddingVertical: 8,
+                }}>
+                <MapPinIcon />
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#A71930' }}>
+                  Show on Map
+                </Text>
+              </Pressable>
+            </View>
           </View>
 
           {/* Swipeable Horizontal Multi-Photo Gallery (Tap photo to zoom) */}

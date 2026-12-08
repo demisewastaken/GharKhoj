@@ -12,10 +12,12 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { HeartIcon } from '@/components/heart-icon';
 import { InstallAppBanner } from '@/components/install-app-banner';
 import { ListingCard } from '@/components/listing-card';
 import { useApiHealth } from '@/lib/api-health';
 import { useListingsCache } from '@/lib/listings-cache';
+import { useSavedListings } from '@/lib/saved-listings';
 import {
   CAMPUSES,
   type CampusId,
@@ -42,6 +44,8 @@ export default function HomeScreen() {
 
   const { apiStatus, markOnline, markOfflineIfNotOnline } = useApiHealth();
   const { upsertListings } = useListingsCache();
+  const { savedIds, isSaved } = useSavedListings();
+  const [savedOnly, setSavedOnly] = useState(false);
   const [category, setCategory] = useState<CategoryFilter>('all');
   const [municipality, setMunicipality] = useState<Municipality | undefined>(undefined);
   const [searchQuery, setSearchQuery] = useState('');
@@ -93,6 +97,11 @@ export default function HomeScreen() {
       controller.abort();
     };
   }, [activeFilters, markOnline, markOfflineIfNotOnline, upsertListings]);
+
+  const displayedListings = useMemo(
+    () => (savedOnly ? listings.filter((item) => isSaved(item.id)) : listings),
+    [isSaved, listings, savedOnly],
+  );
 
   const heroGradientStyle =
     Platform.OS === 'web'
@@ -313,9 +322,11 @@ export default function HomeScreen() {
                 {!isConnectingListings && (
                   <Text style={{ fontSize: 12, color: '#5C5454' }}>
                     |{' '}
-                    {usingFallback
-                      ? 'Showing sample Nepal listings'
-                      : `Showing ${listings.length} verified Nepal listings`}
+                    {savedOnly
+                      ? `Showing ${displayedListings.length} saved shortlist`
+                      : usingFallback
+                        ? 'Showing sample Nepal listings'
+                        : `Showing ${listings.length} verified Nepal listings`}
                   </Text>
                 )}
               </View>
@@ -324,48 +335,88 @@ export default function HomeScreen() {
 
           <InstallAppBanner />
 
-          {/* Category Segmented Control */}
+          {/* Category Segmented Control & Saved Shortlist Toggle */}
           <View
             style={{
-              flexDirection: 'row',
-              borderRadius: 16,
-              borderWidth: 1,
-              borderColor: '#EADDDD',
-              backgroundColor: '#FFFFFF',
-              padding: 6,
+              flexDirection: isCompact ? 'column' : 'row',
+              alignItems: 'stretch',
+              gap: 10,
             }}>
-            {(
-              [
-                { id: 'all', label: 'All' },
-                { id: 'room_flat', label: 'Room / Flat' },
-                { id: 'hostel', label: 'Hostel' },
-              ] as const
-            ).map((pill) => {
-              const active = category === pill.id;
-              return (
-                <Pressable
-                  key={pill.id}
-                  onPress={() => setCategory(pill.id)}
-                  style={{
-                    minHeight: 44,
-                    flex: 1,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    borderRadius: 12,
-                    paddingVertical: 8,
-                    backgroundColor: active ? '#A71930' : 'transparent',
-                  }}>
-                  <Text
+            <View
+              style={{
+                flex: isCompact ? undefined : 1,
+                flexDirection: 'row',
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: '#EADDDD',
+                backgroundColor: '#FFFFFF',
+                padding: 6,
+              }}>
+              {(
+                [
+                  { id: 'all', label: 'All' },
+                  { id: 'room_flat', label: 'Room / Flat' },
+                  { id: 'hostel', label: 'Hostel' },
+                ] as const
+              ).map((pill) => {
+                const active = category === pill.id;
+                return (
+                  <Pressable
+                    key={pill.id}
+                    onPress={() => setCategory(pill.id)}
                     style={{
-                      fontSize: 14,
-                      fontWeight: '600',
-                      color: active ? '#FFFFFF' : '#242424',
+                      minHeight: 44,
+                      flex: 1,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderRadius: 12,
+                      paddingVertical: 8,
+                      backgroundColor: active ? '#A71930' : 'transparent',
                     }}>
-                    {pill.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
+                    <Text
+                      style={{
+                        fontSize: 14,
+                        fontWeight: '600',
+                        color: active ? '#FFFFFF' : '#242424',
+                      }}>
+                      {pill.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setSavedOnly((prev) => !prev)}
+              style={{
+                minHeight: 56,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: savedOnly ? '#A71930' : '#EADDDD',
+                backgroundColor: savedOnly ? '#A71930' : '#FFFFFF',
+                paddingHorizontal: 18,
+                paddingVertical: 10,
+              }}>
+              <HeartIcon
+                filled={savedOnly || savedIds.length > 0}
+                size={16}
+                color={savedOnly ? '#FFFFFF' : '#A71930'}
+                innerBg="#FFFFFF"
+              />
+              <Text
+                style={{
+                  fontSize: 14,
+                  fontWeight: '700',
+                  color: savedOnly ? '#FFFFFF' : '#242424',
+                }}>
+                Saved ({savedIds.length})
+              </Text>
+            </Pressable>
           </View>
 
           {/* Search & Filter Controls */}
@@ -479,9 +530,11 @@ export default function HomeScreen() {
 
           {/* Listings Feed */}
           <View style={{ gap: 14 }}>
-            {listings.length === 0 ? (
+            {displayedListings.length === 0 ? (
               <View
                 style={{
+                  alignItems: 'center',
+                  gap: 12,
                   borderRadius: 16,
                   borderWidth: 1,
                   borderColor: '#EADDDD',
@@ -489,11 +542,32 @@ export default function HomeScreen() {
                   padding: 32,
                 }}>
                 <Text style={{ textAlign: 'center', fontSize: 14, color: '#5C5454' }}>
-                  No rooms or hostels matched your filters. Try adjusting walk time or budget.
+                  {savedOnly
+                    ? 'No saved rooms match your current filters. Tap the heart icon on any listing to shortlist it.'
+                    : 'No rooms or hostels matched your filters. Try adjusting walk time or budget.'}
                 </Text>
+                {savedOnly && (
+                  <Pressable
+                    onPress={() => setSavedOnly(false)}
+                    style={{
+                      minHeight: 44,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderRadius: 12,
+                      backgroundColor: '#FCEBED',
+                      borderWidth: 1,
+                      borderColor: '#F3D0D5',
+                      paddingHorizontal: 16,
+                      paddingVertical: 8,
+                    }}>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#A71930' }}>
+                      Show All Listings
+                    </Text>
+                  </Pressable>
+                )}
               </View>
             ) : (
-              listings.map((listing) => (
+              displayedListings.map((listing) => (
                 <ListingCard key={listing.id} listing={listing} selectedCampus={campus} />
               ))
             )}
