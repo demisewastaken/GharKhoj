@@ -19,6 +19,7 @@ export function OsmMap({
   centerLng = 85.324,
   centerLat = 27.7033,
   zoom = 12,
+  height,
 }: OsmMapProps) {
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
@@ -142,11 +143,17 @@ export function OsmMap({
     markersRef.current = nextMarkers;
   }, [listings, selectedCampus, focusedListingId]);
 
-  const mapContainerStyle: CSSProperties = {
-    width: '100%',
-    height: isMobile ? 'calc(100dvh - 240px)' : '100%',
-    minHeight: isMobile ? 320 : 480,
-  };
+  const mapContainerStyle: CSSProperties = height
+    ? {
+        width: '100%',
+        height,
+        minHeight: height,
+      }
+    : {
+        width: '100%',
+        height: isMobile ? 'calc(100dvh - 240px)' : '100%',
+        minHeight: isMobile ? 320 : 480,
+      };
 
   return (
     <View className="flex-1 overflow-hidden rounded-2xl border border-[#EADDDD] bg-white shadow-sm">

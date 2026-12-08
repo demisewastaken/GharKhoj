@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { InstallAppBanner } from '@/components/install-app-banner';
 import { ListingCard } from '@/components/listing-card';
 import { useApiHealth } from '@/lib/api-health';
+import { useListingsCache } from '@/lib/listings-cache';
 import {
   CAMPUSES,
   type CampusId,
@@ -40,6 +41,7 @@ export default function HomeScreen() {
   const isCompact = width < 640;
 
   const { apiStatus, markOnline, markOfflineIfNotOnline } = useApiHealth();
+  const { upsertListings } = useListingsCache();
   const [category, setCategory] = useState<CategoryFilter>('all');
   const [municipality, setMunicipality] = useState<Municipality | undefined>(undefined);
   const [searchQuery, setSearchQuery] = useState('');
@@ -71,11 +73,13 @@ export default function HomeScreen() {
         const remote = await fetchListings(activeFilters, controller.signal);
         if (controller.signal.aborted) return;
         setListings(remote);
+        upsertListings(remote);
         setUsingFallback(false);
         markOnline();
       } catch {
         if (controller.signal.aborted) return;
-        setListings(filterSampleListings(activeFilters));
+        const fallback = filterSampleListings(activeFilters);
+        setListings(fallback);
         setUsingFallback(true);
         markOfflineIfNotOnline();
       } finally {
@@ -88,7 +92,7 @@ export default function HomeScreen() {
     return () => {
       controller.abort();
     };
-  }, [activeFilters, markOnline, markOfflineIfNotOnline]);
+  }, [activeFilters, markOnline, markOfflineIfNotOnline, upsertListings]);
 
   const heroGradientStyle =
     Platform.OS === 'web'

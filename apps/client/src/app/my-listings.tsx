@@ -21,6 +21,7 @@ import {
   formatCategoryLabel,
   type RoomListing,
 } from '@/lib/listings';
+import { useListingsCache } from '@/lib/listings-cache';
 import { formatPaisaToNpr } from '@/lib/money';
 
 export default function MyListingsScreen() {
@@ -28,9 +29,10 @@ export default function MyListingsScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
-  const isCompact = width < 640;
+  const isHorizontalRow = width >= 768;
 
   const { token, user } = useAuth();
+  const { upsertListings } = useListingsCache();
   const [items, setItems] = useState<RoomListing[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,12 +46,13 @@ export default function MyListingsScreen() {
     try {
       const mine = await fetchMyListings(token);
       setItems(mine);
+      upsertListings(mine);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load your listings');
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, upsertListings]);
 
   useEffect(() => {
     void loadMine();
@@ -278,13 +281,13 @@ export default function MyListingsScreen() {
                     }}>
                     <View
                       style={{
-                        flexDirection: isCompact ? 'column' : 'row',
-                        gap: 14,
+                        flexDirection: isHorizontalRow ? 'row' : 'column',
+                        gap: isHorizontalRow ? 14 : 0,
                       }}>
                       <View
                         style={{
-                          width: isCompact ? '100%' : 192,
-                          height: isCompact ? 195 : 176,
+                          width: isHorizontalRow ? 192 : '100%',
+                          height: isHorizontalRow ? 176 : 195,
                           borderRadius: 12,
                           overflow: 'hidden',
                           borderWidth: 1,
@@ -295,20 +298,28 @@ export default function MyListingsScreen() {
                           source={imageSource}
                           style={{
                             width: '100%',
-                            height: isCompact ? 195 : 176,
+                            height: isHorizontalRow ? 176 : 195,
                             borderRadius: 12,
                           }}
                           resizeMode="cover"
                         />
                       </View>
                       <View
-                        style={{
-                          flex: 1,
-                          flexShrink: 1,
-                          minWidth: 0,
-                          justifyContent: 'space-between',
-                          gap: 12,
-                        }}>
+                        style={
+                          isHorizontalRow
+                            ? {
+                                flex: 1,
+                                flexShrink: 1,
+                                minWidth: 0,
+                                justifyContent: 'space-between',
+                                gap: 12,
+                              }
+                            : {
+                                width: '100%',
+                                paddingTop: 12,
+                                gap: 12,
+                              }
+                        }>
                         <View style={{ gap: 6 }}>
                           <View
                             style={{
@@ -410,7 +421,7 @@ export default function MyListingsScreen() {
                               onPress={() => handleRemovePress(listing)}
                               style={{
                                 minHeight: 44,
-                                width: isCompact ? '100%' : undefined,
+                                width: !isHorizontalRow ? '100%' : undefined,
                                 alignItems: 'center',
                                 justifyContent: 'center',
                                 borderRadius: 12,

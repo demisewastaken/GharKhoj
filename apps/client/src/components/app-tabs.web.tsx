@@ -28,12 +28,16 @@ export default function AppTabs() {
 
   function isActiveRoute(href: NavHref): boolean {
     if (href === '/') {
-      return pathname === '/' || pathname === '';
+      return pathname === '/' || pathname === '' || pathname.startsWith('/listing/');
     }
     return pathname === href || pathname.startsWith(`${href}/`);
   }
 
   function navigateTab(href: NavHref) {
+    if (href === '/' && pathname.startsWith('/listing/')) {
+      router.replace('/');
+      return;
+    }
     if (isActiveRoute(href)) {
       return;
     }

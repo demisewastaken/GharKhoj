@@ -7,6 +7,7 @@ import { OsmMap } from '@/components/osm-map';
 import type { MapFocusCoords } from '@/components/osm-map.types';
 import { TempleSkylineBackdrop } from '@/components/temple-skyline-backdrop';
 import { useApiHealth } from '@/lib/api-health';
+import { useListingsCache } from '@/lib/listings-cache';
 import {
   CAMPUSES,
   type CampusId,
@@ -35,6 +36,7 @@ export default function ExploreMapScreen() {
   const paramLng = params.lng ? Number(params.lng) : undefined;
 
   const { apiStatus, markOnline, markOfflineIfNotOnline } = useApiHealth();
+  const { upsertListings } = useListingsCache();
   const [category, setCategory] = useState<'all' | ListingCategory>('all');
   const [campus, setCampus] = useState<CampusId | undefined>(undefined);
   const [maxWalkMinutes, setMaxWalkMinutes] = useState<WalkMinutesOption | undefined>(undefined);
@@ -58,6 +60,7 @@ export default function ExploreMapScreen() {
       .then((items) => {
         if (!controller.signal.aborted) {
           setListings(items);
+          upsertListings(items);
           markOnline();
         }
       })
@@ -70,7 +73,7 @@ export default function ExploreMapScreen() {
     return () => {
       controller.abort();
     };
-  }, [filters, markOnline, markOfflineIfNotOnline]);
+  }, [filters, markOnline, markOfflineIfNotOnline, upsertListings]);
 
   // Ensure a target listing passed via /explore?listingId=... is always present & selected
   useEffect(() => {

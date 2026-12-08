@@ -16,6 +16,7 @@ export interface OsmMapProps {
   centerLng?: number;
   centerLat?: number;
   zoom?: number;
+  height?: number;
 }
 
 /**

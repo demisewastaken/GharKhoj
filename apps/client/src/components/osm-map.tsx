@@ -17,6 +17,7 @@ export function OsmMap({
   centerLng = 85.324,
   centerLat = 27.7033,
   zoom = 12,
+  height,
 }: OsmMapProps) {
   const { height: windowHeight } = useWindowDimensions();
   const campusLabel = getCampusLabel(selectedCampus);
@@ -47,7 +48,7 @@ export function OsmMap({
     cameraRef.current?.zoomTo(nextZoom, { duration: 220 });
   }
 
-  const mapHeight = Math.max(380, windowHeight - 230);
+  const mapHeight = height ?? Math.max(380, windowHeight - 230);
 
   return (
     <View

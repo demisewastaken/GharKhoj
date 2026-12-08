@@ -19,6 +19,7 @@ import AppTabs from '@/components/app-tabs';
 import { BrandPalette } from '@/constants/theme';
 import { ApiHealthProvider } from '@/lib/api-health';
 import { AuthProvider } from '@/lib/auth';
+import { ListingsProvider } from '@/lib/listings-cache';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -93,21 +94,24 @@ export default function RootLayout() {
       )}
       <AuthProvider>
         <ApiHealthProvider>
-          <ThemeProvider value={GharKhojLightTheme}>
-            <StatusBar style="dark" />
-            {Platform.OS === 'web' ? (
-              <View style={{ flex: 1, backgroundColor: '#FFF5F5' }} className="flex-1 bg-[#FFF5F5]">
-                <Stack screenOptions={{ headerShown: false, animation: 'none' }} />
-                <AppTabs />
-              </View>
-            ) : (
-              <SafeAreaView
-                edges={['top']}
-                style={{ flex: 1, backgroundColor: '#FFF5F5' }}>
-                <AppTabs />
-              </SafeAreaView>
-            )}
-          </ThemeProvider>
+          <ListingsProvider>
+            <ThemeProvider value={GharKhojLightTheme}>
+              <StatusBar style="dark" />
+              {Platform.OS === 'web' ? (
+                <View style={{ flex: 1, backgroundColor: '#FFF5F5' }} className="flex-1 bg-[#FFF5F5]">
+                  <Stack screenOptions={{ headerShown: false, animation: 'none' }} />
+                  <AppTabs />
+                </View>
+              ) : (
+                <SafeAreaView
+                  edges={['top']}
+                  style={{ flex: 1, backgroundColor: '#FFF5F5' }}>
+                  <Stack screenOptions={{ headerShown: false, animation: 'none' }} />
+                  <AppTabs />
+                </SafeAreaView>
+              )}
+            </ThemeProvider>
+          </ListingsProvider>
         </ApiHealthProvider>
       </AuthProvider>
     </SafeAreaProvider>

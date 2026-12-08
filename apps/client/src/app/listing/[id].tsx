@@ -1,11 +1,13 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Animated,
   Image,
   Linking,
   Modal,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -15,6 +17,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { OsmMap } from '@/components/osm-map';
 import { PriceSignalBadge } from '@/components/price-signal-badge';
 import { useAuth } from '@/lib/auth';
 import { getListingGallerySources } from '@/lib/listing-placeholders';
@@ -28,6 +31,7 @@ import {
   requestOwnerCall,
   type RoomListing,
 } from '@/lib/listings';
+import { useListingsCache } from '@/lib/listings-cache';
 import { formatPaisaToNpr } from '@/lib/money';
 
 function SpecItem({ label, value }: { label: string; value?: string }) {
@@ -43,8 +47,7 @@ function SpecItem({ label, value }: { label: string; value?: string }) {
         borderColor: '#F0E6E6',
         backgroundColor: '#FAF6F6',
         padding: 12,
-      }}
-      className="min-w-[140px] flex-1 rounded-xl border border-[#F0E6E6] bg-[#FAF6F6] p-3">
+      }}>
       <Text
         style={{
           fontSize: 11,
@@ -52,13 +55,10 @@ function SpecItem({ label, value }: { label: string; value?: string }) {
           letterSpacing: 0.6,
           textTransform: 'uppercase',
           color: '#5C5454',
-        }}
-        className="text-[11px] font-bold uppercase tracking-wider text-[#5C5454]">
+        }}>
         {label}
       </Text>
-      <Text
-        style={{ marginTop: 4, fontSize: 14, fontWeight: '600', color: '#242424' }}
-        className="mt-1 text-sm font-semibold text-[#242424]">
+      <Text style={{ marginTop: 4, fontSize: 14, fontWeight: '600', color: '#242424' }}>
         {value}
       </Text>
     </View>
@@ -109,15 +109,26 @@ export default function ListingDetailScreen() {
   const { width, height } = useWindowDimensions();
   const isMobile = width < 768;
 
-  const params = useLocalSearchParams<{ id?: string; campus?: CampusId }>();
-  const { token } = useAuth();
-
-  const listingId = params.id ?? '';
-  const selectedCampus = params.campus;
+  const rawParams = useLocalSearchParams<{
+    id?: string | string[];
+    campus?: CampusId | CampusId[];
+  }>();
+  const listingId = (Array.isArray(rawParams.id) ? rawParams.id[0] : rawParams.id) ?? '';
+  const rawCampus = Array.isArray(rawParams.campus) ? rawParams.campus[0] : rawParams.campus;
+  const selectedCampus = rawCampus as CampusId | undefined;
   const campusLabel = getCampusLabel(selectedCampus);
 
-  const [listing, setListing] = useState<RoomListing | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { token } = useAuth();
+  const { getCachedListingById, upsertListings } = useListingsCache();
+
+  // Synchronously hydrate from shared cache so post opening is instant on Android
+  const cachedListing = useMemo(
+    () => getCachedListingById(listingId),
+    [getCachedListingById, listingId],
+  );
+
+  const [listing, setListing] = useState<RoomListing | null>(cachedListing);
+  const [loading, setLoading] = useState(!cachedListing);
   const [calling, setCalling] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -125,12 +136,168 @@ export default function ListingDetailScreen() {
   const [measuredGalleryWidth, setMeasuredGalleryWidth] = useState<number | null>(null);
   const galleryScrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
 
-  // Full-screen pinch/button zoom lightbox modal
+  // Full-screen cross-platform pinch + pan + double-tap + button zoom lightbox
   const [zoomModalOpen, setZoomModalOpen] = useState(false);
   const [modalPhotoIndex, setModalPhotoIndex] = useState(0);
-  const [zoomScale, setZoomScale] = useState(1);
+  const [displayZoom, setDisplayZoom] = useState(1);
 
-  const slideWidth = measuredGalleryWidth ?? Math.min(Math.max(width - 28, 260), 768);
+  const viewerHeight = Math.max(280, height - 150);
+  const viewerDimsRef = useRef({ width, viewerHeight });
+  viewerDimsRef.current = { width, viewerHeight };
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+  const panAnim = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  const scaleRef = useRef(1);
+  const panRef = useRef({ x: 0, y: 0 });
+  const scaleStartRef = useRef(1);
+  const panStartRef = useRef({ x: 0, y: 0 });
+  const pinchInitialDistRef = useRef<number | null>(null);
+  const pinchOccurredRef = useRef(false);
+  const lastTapRef = useRef(0);
+
+  const slideWidth = measuredGalleryWidth ?? Math.min(Math.max(width - 32, 260), 768);
+
+  function clampScale(s: number): number {
+    return Math.max(1, Math.min(4, Number(s.toFixed(2))));
+  }
+
+  function clampPan(x: number, y: number, s: number): { x: number; y: number } {
+    if (s <= 1.01) {
+      return { x: 0, y: 0 };
+    }
+    const dims = viewerDimsRef.current;
+    const maxX = Math.max(0, ((s - 1) * dims.width) / 2);
+    const maxY = Math.max(0, ((s - 1) * dims.viewerHeight) / 2);
+    return {
+      x: Math.max(-maxX, Math.min(maxX, x)),
+      y: Math.max(-maxY, Math.min(maxY, y)),
+    };
+  }
+
+  function applyZoomLevel(nextScaleRaw: number, animated = true) {
+    const nextScale = clampScale(nextScaleRaw);
+    const nextPan = clampPan(panRef.current.x, panRef.current.y, nextScale);
+    scaleRef.current = nextScale;
+    panRef.current = nextPan;
+    setDisplayZoom(nextScale);
+
+    if (animated) {
+      Animated.parallel([
+        Animated.spring(scaleAnim, {
+          toValue: nextScale,
+          useNativeDriver: true,
+          friction: 7,
+        }),
+        Animated.spring(panAnim, {
+          toValue: nextPan,
+          useNativeDriver: true,
+          friction: 7,
+        }),
+      ]).start();
+    } else {
+      scaleAnim.setValue(nextScale);
+      panAnim.setValue(nextPan);
+    }
+  }
+
+  function resetZoom(animated = false) {
+    scaleRef.current = 1;
+    panRef.current = { x: 0, y: 0 };
+    setDisplayZoom(1);
+    if (animated) {
+      Animated.parallel([
+        Animated.spring(scaleAnim, { toValue: 1, useNativeDriver: true }),
+        Animated.spring(panAnim, { toValue: { x: 0, y: 0 }, useNativeDriver: true }),
+      ]).start();
+    } else {
+      scaleAnim.setValue(1);
+      panAnim.setValue({ x: 0, y: 0 });
+    }
+  }
+
+  const zoomPanResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: (evt) => {
+        scaleStartRef.current = scaleRef.current;
+        panStartRef.current = { ...panRef.current };
+        pinchOccurredRef.current = false;
+
+        const touches = evt.nativeEvent.touches;
+        if (touches.length >= 2) {
+          const dx = touches[0]!.pageX - touches[1]!.pageX;
+          const dy = touches[0]!.pageY - touches[1]!.pageY;
+          pinchInitialDistRef.current = Math.hypot(dx, dy);
+          pinchOccurredRef.current = true;
+        } else {
+          pinchInitialDistRef.current = null;
+        }
+      },
+      onPanResponderMove: (evt, gestureState) => {
+        const touches = evt.nativeEvent.touches;
+        if (touches.length >= 2) {
+          const dx = touches[0]!.pageX - touches[1]!.pageX;
+          const dy = touches[0]!.pageY - touches[1]!.pageY;
+          const dist = Math.hypot(dx, dy);
+          if (!pinchInitialDistRef.current) {
+            pinchInitialDistRef.current = dist;
+            scaleStartRef.current = scaleRef.current;
+            pinchOccurredRef.current = true;
+            return;
+          }
+          const ratio = dist / Math.max(pinchInitialDistRef.current, 1);
+          const nextScale = Math.max(1, Math.min(4, scaleStartRef.current * ratio));
+          scaleRef.current = nextScale;
+          scaleAnim.setValue(nextScale);
+          setDisplayZoom(Number(nextScale.toFixed(2)));
+          if (nextScale <= 1.02) {
+            panRef.current = { x: 0, y: 0 };
+            panAnim.setValue({ x: 0, y: 0 });
+          }
+          return;
+        }
+
+        if (scaleRef.current > 1.02 && !pinchOccurredRef.current) {
+          const rawX = panStartRef.current.x + gestureState.dx;
+          const rawY = panStartRef.current.y + gestureState.dy;
+          const dims = viewerDimsRef.current;
+          const maxX = Math.max(0, ((scaleRef.current - 1) * dims.width) / 2);
+          const maxY = Math.max(0, ((scaleRef.current - 1) * dims.viewerHeight) / 2);
+          const clamped = {
+            x: Math.max(-maxX, Math.min(maxX, rawX)),
+            y: Math.max(-maxY, Math.min(maxY, rawY)),
+          };
+          panRef.current = clamped;
+          panAnim.setValue(clamped);
+        }
+      },
+      onPanResponderRelease: (_evt, gestureState) => {
+        pinchInitialDistRef.current = null;
+        if (!pinchOccurredRef.current && Math.abs(gestureState.dx) < 8 && Math.abs(gestureState.dy) < 8) {
+          const now = Date.now();
+          if (now - lastTapRef.current < 280) {
+            lastTapRef.current = 0;
+            const target = scaleRef.current > 1.05 ? 1 : 2.5;
+            applyZoomLevel(target, true);
+          } else {
+            lastTapRef.current = now;
+          }
+        } else if (scaleRef.current <= 1.02) {
+          resetZoom(true);
+        }
+      },
+      onPanResponderTerminate: () => {
+        pinchInitialDistRef.current = null;
+      },
+    }),
+  ).current;
+
+  useEffect(() => {
+    if (cachedListing) {
+      setListing(cachedListing);
+      setLoading(false);
+    }
+  }, [cachedListing]);
 
   useEffect(() => {
     let active = true;
@@ -139,20 +306,25 @@ export default function ListingDetailScreen() {
         setLoading(false);
         return;
       }
-      setLoading(true);
+      if (!cachedListing) {
+        setLoading(true);
+      }
       try {
         const fetched = await fetchListingById(listingId, selectedCampus);
         if (active) {
           setListing(fetched);
+          upsertListings([fetched]);
           setActivePhotoIndex(0);
         }
       } catch {
-        const fallback = filterSampleListings({ campus: selectedCampus }).find(
-          (item) => item.id === listingId,
-        );
-        if (active) {
-          setListing(fallback ?? null);
-          setActivePhotoIndex(0);
+        if (!cachedListing) {
+          const fallback = filterSampleListings({ campus: selectedCampus }).find(
+            (item) => item.id === listingId,
+          );
+          if (active) {
+            setListing(fallback ?? null);
+            setActivePhotoIndex(0);
+          }
         }
       } finally {
         if (active) setLoading(false);
@@ -162,7 +334,15 @@ export default function ListingDetailScreen() {
     return () => {
       active = false;
     };
-  }, [listingId, selectedCampus]);
+  }, [listingId, selectedCampus, cachedListing, upsertListings]);
+
+  function handleBackPress() {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/');
+    }
+  }
 
   async function handleCallOwner() {
     if (!listing) return;
@@ -187,7 +367,7 @@ export default function ListingDetailScreen() {
     router.push({
       pathname: '/explore',
       params: {
-        listingId: listing.id,
+        listingId: String(listing.id),
         lat: String(listing.latitude),
         lng: String(listing.longitude),
       },
@@ -212,12 +392,8 @@ export default function ListingDetailScreen() {
 
   function openPhotoModal(index: number) {
     setModalPhotoIndex(index);
-    setZoomScale(1);
+    resetZoom(false);
     setZoomModalOpen(true);
-  }
-
-  function adjustZoom(delta: number) {
-    setZoomScale((prev) => Math.max(1, Math.min(4, Number((prev + delta).toFixed(2)))));
   }
 
   const rootTopPad = Platform.OS === 'web' ? insets.top : 0;
@@ -231,11 +407,8 @@ export default function ListingDetailScreen() {
           justifyContent: 'center',
           backgroundColor: '#FFF5F5',
           paddingTop: rootTopPad,
-        }}
-        className="flex-1 items-center justify-center bg-[#FFF5F5]">
-        <Text style={{ fontSize: 14, color: '#5C5454' }} className="text-sm text-[#5C5454]">
-          Loading listing...
-        </Text>
+        }}>
+        <Text style={{ fontSize: 14, color: '#5C5454' }}>Loading listing...</Text>
       </View>
     );
   }
@@ -251,15 +424,12 @@ export default function ListingDetailScreen() {
           backgroundColor: '#FFF5F5',
           paddingHorizontal: 24,
           paddingTop: rootTopPad,
-        }}
-        className="flex-1 items-center justify-center gap-4 bg-[#FFF5F5] px-6">
-        <Text
-          style={{ fontSize: 16, fontWeight: '600', color: '#242424' }}
-          className="text-base font-semibold text-[#242424]">
+        }}>
+        <Text style={{ fontSize: 16, fontWeight: '600', color: '#242424' }}>
           Listing not found
         </Text>
         <Pressable
-          onPress={() => router.back()}
+          onPress={handleBackPress}
           style={{
             minHeight: 44,
             alignItems: 'center',
@@ -268,9 +438,10 @@ export default function ListingDetailScreen() {
             backgroundColor: '#A71930',
             paddingHorizontal: 20,
             paddingVertical: 10,
-          }}
-          className="min-h-[44px] items-center justify-center rounded-xl bg-[#A71930] px-5 py-2.5">
-          <Text style={{ fontSize: 14, fontWeight: '600', color: '#FFFFFF' }}>Go Back</Text>
+          }}>
+          <Text style={{ fontSize: 14, fontWeight: '600', color: '#FFFFFF' }}>
+            ← Back to Listings
+          </Text>
         </Pressable>
       </View>
     );
@@ -294,19 +465,21 @@ export default function ListingDetailScreen() {
       details.houseRules,
   );
 
-  const galleryHeight = isMobile ? 240 : 320;
+  const galleryHeight = isMobile ? 250 : 320;
 
   return (
     <View style={{ flex: 1, backgroundColor: '#FFF5F5', paddingTop: rootTopPad }}>
       <ScrollView
         style={{ flex: 1 }}
+        nestedScrollEnabled
         contentContainerStyle={{
           alignItems: 'center',
           paddingHorizontal: 14,
           paddingTop: Platform.OS === 'web' ? (isMobile ? 80 : 96) : 16,
-          paddingBottom: 110,
+          paddingBottom: 120,
         }}>
         <View style={{ width: '100%', maxWidth: 768, gap: 16 }}>
+          {/* Top Navigation Bar */}
           <View
             style={{
               flexDirection: 'row',
@@ -315,7 +488,7 @@ export default function ListingDetailScreen() {
               gap: 8,
             }}>
             <Pressable
-              onPress={() => router.back()}
+              onPress={handleBackPress}
               style={{
                 minHeight: 44,
                 justifyContent: 'center',
@@ -353,7 +526,7 @@ export default function ListingDetailScreen() {
             </Pressable>
           </View>
 
-          {/* Swipeable Horizontal Multi-Photo Gallery (Tap to open Zoom Lightbox) */}
+          {/* Swipeable Horizontal Multi-Photo Gallery (Tap photo to zoom) */}
           <View
             onLayout={(e) => {
               const w = e.nativeEvent.layout.width;
@@ -411,7 +584,7 @@ export default function ListingDetailScreen() {
                 </Text>
               </View>
 
-              {/* Tap-to-Zoom Hint Pill */}
+              {/* Tap photo to zoom Hint Pill */}
               <Pressable
                 onPress={() => openPhotoModal(safeActiveIndex)}
                 style={{
@@ -424,7 +597,7 @@ export default function ListingDetailScreen() {
                   paddingVertical: 6,
                 }}>
                 <Text style={{ fontSize: 11, fontWeight: '700', color: '#FFFFFF' }}>
-                  🔍 Tap to Zoom
+                  Tap photo to zoom
                 </Text>
               </Pressable>
 
@@ -555,6 +728,7 @@ export default function ListingDetailScreen() {
             </View>
           </View>
 
+          {/* Full Property Details Card */}
           <View
             style={{
               gap: 16,
@@ -576,6 +750,19 @@ export default function ListingDetailScreen() {
                   {formatCategoryLabel(listing.category)}
                 </Text>
               </View>
+              <View
+                style={{
+                  borderRadius: 999,
+                  borderWidth: 1,
+                  borderColor: '#EADDDD',
+                  backgroundColor: '#FAF6F6',
+                  paddingHorizontal: 12,
+                  paddingVertical: 4,
+                }}>
+                <Text style={{ fontSize: 12, fontWeight: '600', color: '#242424' }}>
+                  ✓ Live GPS Verified
+                </Text>
+              </View>
               <PriceSignalBadge signal={listing.priceSignal} />
             </View>
 
@@ -584,7 +771,6 @@ export default function ListingDetailScreen() {
                 fontSize: isMobile ? 20 : 24,
                 fontWeight: '700',
                 color: '#242424',
-                flexShrink: 1,
               }}>
               {listing.title}
             </Text>
@@ -602,7 +788,14 @@ export default function ListingDetailScreen() {
                 <View
                   style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: '#16A34A' }}
                 />
-                <Text style={{ flex: 1, flexShrink: 1, fontSize: 13, fontWeight: '700', color: '#242424' }}>
+                <Text
+                  style={{
+                    flex: 1,
+                    flexShrink: 1,
+                    fontSize: 13,
+                    fontWeight: '700',
+                    color: '#242424',
+                  }}>
                   Exact Location:{' '}
                   <Text style={{ color: '#A71930' }}>
                     Captured by GPS ({listing.latitude.toFixed(5)}, {listing.longitude.toFixed(5)})
@@ -613,10 +806,22 @@ export default function ListingDetailScreen() {
                 <View
                   style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: '#A71930' }}
                 />
-                <Text style={{ flex: 1, flexShrink: 1, fontSize: 13, fontWeight: '600', color: '#5C5454' }}>
-                  Secondary Address: {secondaryAddressText}
+                <Text
+                  style={{
+                    flex: 1,
+                    flexShrink: 1,
+                    fontSize: 13,
+                    fontWeight: '600',
+                    color: '#5C5454',
+                  }}>
+                  Municipality &amp; Ward: {listing.municipality} · {listing.toleLandmark}
                 </Text>
               </View>
+              {details.secondaryAddress ? (
+                <Text style={{ fontSize: 12, fontWeight: '500', color: '#5C5454' }}>
+                  Secondary Address: {secondaryAddressText}
+                </Text>
+              ) : null}
               {listing.estimatedWalkMinutes !== null && campusLabel && (
                 <Text style={{ marginTop: 2, fontSize: 14, fontWeight: '600', color: '#A71930' }}>
                   ~{listing.estimatedWalkMinutes} min walk to {campusLabel}
@@ -742,6 +947,62 @@ export default function ListingDetailScreen() {
               </Text>
             </View>
           </View>
+
+          {/* Embedded OpenStreetMap Pin Preview with + / - Zoom Controls */}
+          <View
+            style={{
+              gap: 12,
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: '#EADDDD',
+              backgroundColor: '#FFFFFF',
+              padding: isMobile ? 14 : 18,
+            }}>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+              }}>
+              <View style={{ flex: 1, flexShrink: 1 }}>
+                <Text style={{ fontSize: 14, fontWeight: '700', color: '#242424' }}>
+                  Exact GPS Location on OSM Map
+                </Text>
+                <Text style={{ fontSize: 12, color: '#5C5454' }}>
+                  Use pinch or + / − controls to inspect nearby streets &amp; colleges.
+                </Text>
+              </View>
+              <Pressable
+                onPress={handleShowOnMap}
+                style={{
+                  minHeight: 44,
+                  justifyContent: 'center',
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: '#A71930',
+                  backgroundColor: '#FCEBED',
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#A71930' }}>
+                  Full Map
+                </Text>
+              </Pressable>
+            </View>
+
+            <OsmMap
+              listings={[listing]}
+              selectedCampus={selectedCampus}
+              focusedListingId={listing.id}
+              focusCoords={{
+                latitude: listing.latitude,
+                longitude: listing.longitude,
+                zoom: 15.5,
+              }}
+              height={240}
+            />
+          </View>
         </View>
       </ScrollView>
 
@@ -817,12 +1078,15 @@ export default function ListingDetailScreen() {
         </View>
       </View>
 
-      {/* Full-Screen Dark Pinch & Button Photo Zoom Modal */}
+      {/* Cross-Platform Android + Web Pinch / Pan / Double-Tap / Button Photo Zoom Lightbox */}
       <Modal
         visible={zoomModalOpen}
         transparent={false}
         animationType="fade"
-        onRequestClose={() => setZoomModalOpen(false)}>
+        onRequestClose={() => {
+          setZoomModalOpen(false);
+          resetZoom(false);
+        }}>
         <View
           style={{
             flex: 1,
@@ -830,32 +1094,35 @@ export default function ListingDetailScreen() {
             paddingTop: insets.top,
             paddingBottom: insets.bottom,
           }}>
-          {/* Top Bar Controls */}
+          {/* Top Overlay Controls */}
           <View
             style={{
               flexDirection: 'row',
+              flexWrap: 'wrap',
               alignItems: 'center',
               justifyContent: 'space-between',
-              paddingHorizontal: 16,
-              paddingVertical: 12,
+              gap: 8,
+              paddingHorizontal: 14,
+              paddingVertical: 10,
               borderBottomWidth: 1,
-              borderBottomColor: 'rgba(255, 255, 255, 0.12)',
+              borderBottomColor: 'rgba(255, 255, 255, 0.14)',
+              zIndex: 10,
             }}>
-            <Text style={{ fontSize: 14, fontWeight: '700', color: '#FFFFFF' }}>
-              {safeModalIndex + 1} / {gallerySources.length} · {Math.round(zoomScale * 100)}%
+            <Text style={{ fontSize: 13, fontWeight: '700', color: '#FFFFFF' }}>
+              {safeModalIndex + 1} / {gallerySources.length} · {Math.round(displayZoom * 100)}%
             </Text>
 
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Pressable
                 accessibilityLabel="Zoom out photo"
-                onPress={() => adjustZoom(-0.5)}
+                onPress={() => applyZoomLevel(scaleRef.current - 0.5, true)}
                 style={{
                   minWidth: 44,
                   minHeight: 44,
                   borderRadius: 10,
                   borderWidth: 1,
                   borderColor: 'rgba(255, 255, 255, 0.25)',
-                  backgroundColor: 'rgba(255, 255, 255, 0.12)',
+                  backgroundColor: 'rgba(255, 255, 255, 0.14)',
                   alignItems: 'center',
                   justifyContent: 'center',
                 }}>
@@ -863,15 +1130,32 @@ export default function ListingDetailScreen() {
               </Pressable>
 
               <Pressable
-                accessibilityLabel="Zoom in photo"
-                onPress={() => adjustZoom(0.5)}
+                accessibilityLabel="Reset photo zoom"
+                onPress={() => resetZoom(true)}
                 style={{
                   minWidth: 44,
                   minHeight: 44,
                   borderRadius: 10,
                   borderWidth: 1,
                   borderColor: 'rgba(255, 255, 255, 0.25)',
-                  backgroundColor: 'rgba(255, 255, 255, 0.12)',
+                  backgroundColor: 'rgba(255, 255, 255, 0.14)',
+                  paddingHorizontal: 10,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: '#FFFFFF' }}>1×</Text>
+              </Pressable>
+
+              <Pressable
+                accessibilityLabel="Zoom in photo"
+                onPress={() => applyZoomLevel(scaleRef.current + 0.5, true)}
+                style={{
+                  minWidth: 44,
+                  minHeight: 44,
+                  borderRadius: 10,
+                  borderWidth: 1,
+                  borderColor: 'rgba(255, 255, 255, 0.25)',
+                  backgroundColor: 'rgba(255, 255, 255, 0.14)',
                   alignItems: 'center',
                   justifyContent: 'center',
                 }}>
@@ -882,7 +1166,7 @@ export default function ListingDetailScreen() {
                 accessibilityLabel="Close photo viewer"
                 onPress={() => {
                   setZoomModalOpen(false);
-                  setZoomScale(1);
+                  resetZoom(false);
                 }}
                 style={{
                   minHeight: 44,
@@ -892,107 +1176,116 @@ export default function ListingDetailScreen() {
                   alignItems: 'center',
                   justifyContent: 'center',
                 }}>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: '#FFFFFF' }}>Close</Text>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: '#FFFFFF' }}>
+                  ✕ Close
+                </Text>
               </Pressable>
             </View>
           </View>
 
-          {/* Zoomable & Pannable Image Viewport */}
-          <ScrollView
-            style={{ flex: 1 }}
-            contentContainerStyle={{
-              flexGrow: 1,
+          {/* Gesture-Driven Pinch/Pan/Double-Tap Image Viewport */}
+          <View
+            {...zoomPanResponder.panHandlers}
+            style={{
+              flex: 1,
+              overflow: 'hidden',
               alignItems: 'center',
               justifyContent: 'center',
-            }}
-            maximumZoomScale={4}
-            minimumZoomScale={1}
-            centerContent
-            showsVerticalScrollIndicator={false}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{
-                flexGrow: 1,
-                alignItems: 'center',
-                justifyContent: 'center',
+            }}>
+            <Animated.View
+              style={{
+                transform: [
+                  { translateX: panAnim.x },
+                  { translateY: panAnim.y },
+                  { scale: scaleAnim },
+                ],
               }}>
               <Image
                 source={gallerySources[safeModalIndex]}
                 style={{
-                  width: width * zoomScale,
-                  height: Math.round(Math.min(height * 0.72, width * 0.9) * zoomScale),
+                  width,
+                  height: viewerHeight,
                 }}
                 resizeMode="contain"
               />
-            </ScrollView>
-          </ScrollView>
+            </Animated.View>
+          </View>
 
-          {/* Multi-photo Slide Controls */}
-          {gallerySources.length > 1 && (
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 12,
-                paddingHorizontal: 16,
-                paddingVertical: 12,
-                borderTopWidth: 1,
-                borderTopColor: 'rgba(255, 255, 255, 0.12)',
-              }}>
-              <Pressable
-                disabled={safeModalIndex <= 0}
-                onPress={() => {
-                  setZoomScale(1);
-                  setModalPhotoIndex((prev) => Math.max(0, prev - 1));
-                }}
-                style={{
-                  minHeight: 44,
-                  borderRadius: 10,
-                  paddingHorizontal: 16,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor:
-                    safeModalIndex <= 0 ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.18)',
-                }}>
-                <Text
+          {/* Bottom Navigation Bar */}
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: gallerySources.length > 1 ? 'space-between' : 'center',
+              gap: 12,
+              paddingHorizontal: 16,
+              paddingVertical: 10,
+              borderTopWidth: 1,
+              borderTopColor: 'rgba(255, 255, 255, 0.14)',
+            }}>
+            {gallerySources.length > 1 ? (
+              <>
+                <Pressable
+                  disabled={safeModalIndex <= 0}
+                  onPress={() => {
+                    resetZoom(false);
+                    setModalPhotoIndex((prev) => Math.max(0, prev - 1));
+                  }}
                   style={{
-                    fontSize: 13,
-                    fontWeight: '600',
-                    color: safeModalIndex <= 0 ? '#8E8484' : '#FFFFFF',
+                    minHeight: 44,
+                    borderRadius: 10,
+                    paddingHorizontal: 16,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor:
+                      safeModalIndex <= 0 ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.18)',
                   }}>
-                  ‹ Previous
+                  <Text
+                    style={{
+                      fontSize: 13,
+                      fontWeight: '600',
+                      color: safeModalIndex <= 0 ? '#8E8484' : '#FFFFFF',
+                    }}>
+                    ‹ Prev
+                  </Text>
+                </Pressable>
+                <Text style={{ fontSize: 11, color: '#D4CECE' }}>
+                  Pinch, double-tap, or use + / −
                 </Text>
-              </Pressable>
-              <Pressable
-                disabled={safeModalIndex >= gallerySources.length - 1}
-                onPress={() => {
-                  setZoomScale(1);
-                  setModalPhotoIndex((prev) => Math.min(gallerySources.length - 1, prev + 1));
-                }}
-                style={{
-                  minHeight: 44,
-                  borderRadius: 10,
-                  paddingHorizontal: 16,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor:
-                    safeModalIndex >= gallerySources.length - 1
-                      ? 'rgba(255,255,255,0.08)'
-                      : 'rgba(255,255,255,0.18)',
-                }}>
-                <Text
+                <Pressable
+                  disabled={safeModalIndex >= gallerySources.length - 1}
+                  onPress={() => {
+                    resetZoom(false);
+                    setModalPhotoIndex((prev) => Math.min(gallerySources.length - 1, prev + 1));
+                  }}
                   style={{
-                    fontSize: 13,
-                    fontWeight: '600',
-                    color: safeModalIndex >= gallerySources.length - 1 ? '#8E8484' : '#FFFFFF',
+                    minHeight: 44,
+                    borderRadius: 10,
+                    paddingHorizontal: 16,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor:
+                      safeModalIndex >= gallerySources.length - 1
+                        ? 'rgba(255,255,255,0.08)'
+                        : 'rgba(255,255,255,0.18)',
                   }}>
-                  Next ›
-                </Text>
-              </Pressable>
-            </View>
-          )}
+                  <Text
+                    style={{
+                      fontSize: 13,
+                      fontWeight: '600',
+                      color:
+                        safeModalIndex >= gallerySources.length - 1 ? '#8E8484' : '#FFFFFF',
+                    }}>
+                    Next ›
+                  </Text>
+                </Pressable>
+              </>
+            ) : (
+              <Text style={{ fontSize: 11, color: '#D4CECE' }}>
+                Pinch, double-tap, or use + / − to zoom
+              </Text>
+            )}
+          </View>
         </View>
       </Modal>
     </View>
