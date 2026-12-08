@@ -19,6 +19,15 @@ export type Campus = z.infer<typeof CampusSchema>;
 
 export const PriceSignalSchema = z.enum(['fair_price', 'great_deal', 'unusually_low']);
 
+export const WaterSupplySchema = z.enum(['24_7', 'scheduled', 'tanker']);
+export type WaterSupply = z.infer<typeof WaterSupplySchema>;
+
+const OptionalBooleanQuerySchema = z.preprocess((value) => {
+  if (value === 'true' || value === '1') return true;
+  if (value === 'false' || value === '0') return false;
+  return value;
+}, z.boolean().optional());
+
 export const ListingDetailsSchema = z.object({
   roomCount: z.string().trim().max(80).optional(),
   seaterType: z.string().trim().max(80).optional(),
@@ -50,6 +59,10 @@ export const ListingSchema = z.object({
   distanceMeters: z.number().nonnegative().nullable().optional(),
   estimatedWalkMinutes: z.number().int().positive().nullable(),
   details: ListingDetailsSchema.default({ amenities: [] }),
+  waterSupply: WaterSupplySchema.default('24_7'),
+  hasInverter: z.boolean().default(false),
+  hasBikeParking: z.boolean().default(false),
+  curfewTime: z.string().trim().max(40).nullable().optional(),
   isRented: z.boolean().default(false),
   createdAt: z.string(),
 });
@@ -73,6 +86,10 @@ export const CreateListingBodySchema = z
     photoUrl: z.string().trim().min(1).max(8_000_000).nullable().optional(),
     photoUrls: z.array(z.string().trim().min(1).max(8_000_000)).min(1).max(5).optional(),
     details: ListingDetailsSchema.default({ amenities: [] }),
+    waterSupply: WaterSupplySchema.default('24_7'),
+    hasInverter: z.boolean().default(false),
+    hasBikeParking: z.boolean().default(false),
+    curfewTime: z.string().trim().max(40).nullable().optional(),
   })
   .superRefine((data, ctx) => {
     const rawList =
@@ -103,7 +120,11 @@ export const ListListingsQuerySchema = z
     lat: z.coerce.number().min(-90).max(90).optional(),
     lng: z.coerce.number().min(-180).max(180).optional(),
     radiusKm: z.coerce.number().min(0.2).max(50).optional(),
-    includeRented: z.coerce.boolean().optional(),
+    includeRented: OptionalBooleanQuerySchema,
+    waterSupply: WaterSupplySchema.optional(),
+    hasInverter: OptionalBooleanQuerySchema,
+    hasBikeParking: OptionalBooleanQuerySchema,
+    noCurfew: OptionalBooleanQuerySchema,
     limit: z.coerce.number().int().min(1).max(100).default(50),
     offset: z.coerce.number().int().min(0).default(0),
   })
@@ -119,6 +140,10 @@ export const UpdateListingBodySchema = z
     price: z.number().int().positive().max(10_000_000).optional(),
     description: z.string().trim().max(1000).optional(),
     secondaryAddress: z.string().trim().max(160).optional(),
+    waterSupply: WaterSupplySchema.optional(),
+    hasInverter: z.boolean().optional(),
+    hasBikeParking: z.boolean().optional(),
+    curfewTime: z.string().trim().max(40).nullable().optional(),
     isRented: z.boolean().optional(),
   })
   .strict()
@@ -129,6 +154,10 @@ export const UpdateListingBodySchema = z
       data.price !== undefined ||
       data.description !== undefined ||
       data.secondaryAddress !== undefined ||
+      data.waterSupply !== undefined ||
+      data.hasInverter !== undefined ||
+      data.hasBikeParking !== undefined ||
+      data.curfewTime !== undefined ||
       data.isRented !== undefined,
     {
       message: 'At least one updatable field must be provided.',

@@ -61,6 +61,16 @@ export async function ensureListingsSchema(pool: QueryableDb): Promise<void> {
     `ALTER TABLE listings ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
   );
   await pool.query(
+    `ALTER TABLE listings ADD COLUMN IF NOT EXISTS water_supply TEXT NOT NULL DEFAULT '24_7'`,
+  );
+  await pool.query(
+    `ALTER TABLE listings ADD COLUMN IF NOT EXISTS has_inverter BOOLEAN NOT NULL DEFAULT FALSE`,
+  );
+  await pool.query(
+    `ALTER TABLE listings ADD COLUMN IF NOT EXISTS has_bike_parking BOOLEAN NOT NULL DEFAULT FALSE`,
+  );
+  await pool.query(`ALTER TABLE listings ADD COLUMN IF NOT EXISTS curfew_time TEXT`);
+  await pool.query(
     `CREATE TABLE IF NOT EXISTS media_blobs (
        storage_key TEXT PRIMARY KEY,
        content_type TEXT NOT NULL,

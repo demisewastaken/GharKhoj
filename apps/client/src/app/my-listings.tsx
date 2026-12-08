@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HeartIcon } from '@/components/heart-icon';
 import { ListingCard } from '@/components/listing-card';
+import { RentalEssentialsEditor } from '@/components/rental-essentials-editor';
 import { TempleSkylineBackdrop } from '@/components/temple-skyline-backdrop';
 import { useAuth } from '@/lib/auth';
 import { paisaToWholeNpr } from '@/lib/contact-actions';
@@ -26,9 +27,11 @@ import {
   fetchListings,
   fetchMyListings,
   formatCategoryLabel,
+  resolveRentalEssentials,
   SAMPLE_LISTINGS,
   type RoomListing,
   updateListing,
+  type WaterSupply,
 } from '@/lib/listings';
 import { useListingsCache } from '@/lib/listings-cache';
 import { formatPaisaToNpr, parseNprToPaisa } from '@/lib/money';
@@ -58,15 +61,24 @@ export default function MyListingsScreen() {
   const [editRentNpr, setEditRentNpr] = useState('');
   const [editSecondaryAddress, setEditSecondaryAddress] = useState('');
   const [editDescription, setEditDescription] = useState('');
+  const [editWaterSupply, setEditWaterSupply] = useState<WaterSupply>('24_7');
+  const [editHasInverter, setEditHasInverter] = useState(false);
+  const [editHasBikeParking, setEditHasBikeParking] = useState(false);
+  const [editCurfewTime, setEditCurfewTime] = useState<string | null>('No Curfew');
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
   function openEditModal(listing: RoomListing) {
+    const essentials = resolveRentalEssentials(listing);
     setEditingListing(listing);
     setEditTitle(listing.title);
     setEditRentNpr(String(paisaToWholeNpr(listing.rentPaisa)));
     setEditSecondaryAddress(listing.details?.secondaryAddress ?? listing.toleLandmark ?? '');
     setEditDescription(listing.description ?? '');
+    setEditWaterSupply(essentials.waterSupply);
+    setEditHasInverter(essentials.hasInverter);
+    setEditHasBikeParking(essentials.hasBikeParking);
+    setEditCurfewTime(essentials.curfewTime ?? 'No Curfew');
     setEditError(null);
   }
 
@@ -112,6 +124,10 @@ export default function MyListingsScreen() {
           rentPaisa: parsedRentPaisa,
           secondaryAddress: editSecondaryAddress.trim(),
           description: editDescription.trim(),
+          waterSupply: editWaterSupply,
+          hasInverter: editHasInverter,
+          hasBikeParking: editHasBikeParking,
+          curfewTime: editCurfewTime,
         },
         token,
       );
@@ -956,6 +972,18 @@ export default function MyListingsScreen() {
                   }}
                 />
               </View>
+
+              <RentalEssentialsEditor
+                category={editingListing?.category}
+                waterSupply={editWaterSupply}
+                onChangeWaterSupply={setEditWaterSupply}
+                hasInverter={editHasInverter}
+                onToggleInverter={() => setEditHasInverter((prev) => !prev)}
+                hasBikeParking={editHasBikeParking}
+                onToggleBikeParking={() => setEditHasBikeParking((prev) => !prev)}
+                curfewTime={editCurfewTime}
+                onChangeCurfewTime={setEditCurfewTime}
+              />
 
               {editError && (
                 <Text style={{ fontSize: 12, fontWeight: '600', color: '#D64550' }}>

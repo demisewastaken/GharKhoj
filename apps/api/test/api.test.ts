@@ -50,6 +50,10 @@ interface MemListing {
   phash_popcount: number | null;
   image_phashes: string[];
   details: unknown;
+  water_supply: '24_7' | 'scheduled' | 'tanker';
+  has_inverter: boolean;
+  has_bike_parking: boolean;
+  curfew_time: string | null;
   is_rented: boolean;
   created_at: Date;
   updated_at: Date;
@@ -312,6 +316,10 @@ class InMemoryDb implements QueryableDb {
         phashPopcount,
         imagePhashesRaw,
         detailsRaw,
+        waterSupply,
+        hasInverter,
+        hasBikeParking,
+        curfewTime,
       ] = values as [
         string,
         'room_flat' | 'hostel',
@@ -329,6 +337,10 @@ class InMemoryDb implements QueryableDb {
         number | null,
         string,
         string,
+        '24_7' | 'scheduled' | 'tanker',
+        boolean,
+        boolean,
+        string | null,
       ];
       const row: MemListing = {
         id: crypto.randomUUID(),
@@ -348,6 +360,10 @@ class InMemoryDb implements QueryableDb {
         phash_popcount: phashPopcount,
         image_phashes: typeof imagePhashesRaw === 'string' ? JSON.parse(imagePhashesRaw) : [],
         details: typeof detailsRaw === 'string' ? JSON.parse(detailsRaw) : detailsRaw,
+        water_supply: waterSupply ?? '24_7',
+        has_inverter: Boolean(hasInverter),
+        has_bike_parking: Boolean(hasBikeParking),
+        curfew_time: curfewTime ?? null,
         is_rented: false,
         created_at: new Date(),
         updated_at: new Date(),
@@ -492,6 +508,12 @@ class InMemoryDb implements QueryableDb {
           listing.details = typeof val === 'string' ? JSON.parse(val) : val;
         } else if (col === 'tole_landmark') listing.tole_landmark = String(val);
         else if (col === 'is_rented') listing.is_rented = Boolean(val);
+        else if (col === 'water_supply') listing.water_supply = val as MemListing['water_supply'];
+        else if (col === 'has_inverter') listing.has_inverter = Boolean(val);
+        else if (col === 'has_bike_parking') listing.has_bike_parking = Boolean(val);
+        else if (col === 'curfew_time') {
+          listing.curfew_time = val === null ? null : String(val);
+        }
       }
       listing.updated_at = new Date();
       return {
@@ -591,6 +613,12 @@ class InMemoryDb implements QueryableDb {
       if (sql.includes('ST_DWithin(')) {
         maxMeters = values[idx++] as number;
       }
+      const waterSupplyFilter = sql.includes('l.water_supply = $')
+        ? (values[idx++] as string)
+        : undefined;
+      const hasInverterFilter = sql.includes('l.has_inverter = TRUE');
+      const hasBikeParkingFilter = sql.includes('l.has_bike_parking = TRUE');
+      const noCurfewFilter = sql.includes("LOWER(l.curfew_time) = 'no curfew'");
       const category = sql.includes('l.category = $') ? (values[idx++] as string) : undefined;
       const municipality = sql.includes('l.municipality = $') ? (values[idx++] as string) : undefined;
       const maxRentPaisa = sql.includes('l.rent_paisa <= $') ? (values[idx++] as number) : undefined;
@@ -614,6 +642,25 @@ class InMemoryDb implements QueryableDb {
         })
         .filter((item) => {
           if (sql.includes('l.is_rented = FALSE') && item.is_rented) {
+            return false;
+          }
+          if (sql.includes('l.is_rented = FALSE') && item.is_rented) {
+            return false;
+          }
+          if (waterSupplyFilter && item.water_supply !== waterSupplyFilter) {
+            return false;
+          }
+          if (hasInverterFilter && !item.has_inverter) {
+            return false;
+          }
+          if (hasBikeParkingFilter && !item.has_bike_parking) {
+            return false;
+          }
+          if (
+            noCurfewFilter &&
+            item.curfew_time !== null &&
+            item.curfew_time.toLowerCase() !== 'no curfew'
+          ) {
             return false;
           }
           if (maxMeters !== null && (item.distance_meters === null || item.distance_meters > maxMeters)) {
@@ -1806,6 +1853,142 @@ test('PATCH /api/v1/listings/:id updates editable details, toggles isRented visi
     });
     assert.equal(mineRes.statusCode, 200);
     assert.equal(mineRes.json().items[0].isRented, true);
+  } finally {
+    await app.close();
+    await rm(uploadDir, { recursive: true, force: true });
+  }
+});
+
+test('Nepal Rental Essentials persist on create/patch and filter accurately in GET /api/v1/listings', async () => {
+  const uploadDir = await mkdtemp(path.join(os.tmpdir(), 'gharkhoj-essentials-'));
+  const db = new InMemoryDb();
+  const env: AppEnv = {
+    NODE_ENV: 'test',
+    HOST: '127.0.0.1',
+    PORT: 3001,
+    DATABASE_URL: 'postgres://test',
+    DATABASE_SSL: 'false',
+    JWT_SECRET: 'gharkhoj-test-secret-at-least-16-chars',
+    CORS_ORIGINS: '*',
+    WHATSAPP_ACCESS_TOKEN: '',
+    WHATSAPP_PHONE_NUMBER_ID: '',
+    WHATSAPP_OTP_TEMPLATE: 'authentication',
+    UPLOAD_DIR: uploadDir,
+    S3_BUCKET: '',
+    S3_ENDPOINT: '',
+    S3_REGION: 'auto',
+    S3_ACCESS_KEY_ID: '',
+    S3_SECRET_ACCESS_KEY: '',
+    S3_PUBLIC_BASE_URL: '',
+  };
+
+  const { app } = await buildApp(env, {
+    db,
+    otpRateLimiter: new SlidingWindowRateLimiter(10, 60_000),
+  });
+
+  try {
+    const otpReq = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/request-otp',
+      payload: { phoneE164: '+9779819988776' },
+    });
+    const verifyRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/verify-otp',
+      payload: {
+        phoneE164: '+9779819988776',
+        code: otpReq.json().devOtp as string,
+      },
+    });
+    const token = verifyRes.json().token as string;
+
+    const photoA = await createPatternImageBase64('rings');
+    const photoB = await createPatternImageBase64('checker');
+
+    const roomRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/listings',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        category: 'room_flat',
+        title: 'Flat with 24/7 Water & Inverter',
+        municipality: 'Lalitpur',
+        toleLandmark: 'Sanepa Height',
+        description: 'Zero load-shedding impact.',
+        rentPaisa: 1600000,
+        latitude: 27.6845,
+        longitude: 85.3088,
+        captureSource: 'camera',
+        photoBase64: photoA,
+        waterSupply: '24_7',
+        hasInverter: true,
+        hasBikeParking: true,
+        curfewTime: 'No Curfew',
+        details: { amenities: ['Bike Parking'] },
+      },
+    });
+    assert.equal(roomRes.statusCode, 201, roomRes.body);
+    const room = roomRes.json();
+    assert.equal(room.waterSupply, '24_7');
+    assert.equal(room.hasInverter, true);
+    assert.equal(room.hasBikeParking, true);
+    assert.equal(room.curfewTime, 'No Curfew');
+
+    const hostelRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/listings',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        category: 'hostel',
+        title: 'Boys Hostel with 9:30 PM Gate',
+        municipality: 'Kathmandu',
+        toleLandmark: 'Putalisadak',
+        description: 'Disciplined student hostel.',
+        rentPaisa: 1100000,
+        latitude: 27.7031,
+        longitude: 85.3229,
+        captureSource: 'camera',
+        photoBase64: photoB,
+        waterSupply: 'scheduled',
+        hasInverter: false,
+        hasBikeParking: false,
+        curfewTime: '9:30 PM',
+        details: { amenities: ['Wi-Fi'] },
+      },
+    });
+    assert.equal(hostelRes.statusCode, 201, hostelRes.body);
+
+    const filterRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/listings?waterSupply=24_7&hasInverter=true&hasBikeParking=true&noCurfew=true',
+    });
+    assert.equal(filterRes.statusCode, 200, filterRes.body);
+    assert.equal(filterRes.json().items.length, 1);
+    assert.equal(filterRes.json().items[0].id, room.id);
+
+    const scheduledRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/listings?waterSupply=scheduled',
+    });
+    assert.equal(scheduledRes.statusCode, 200);
+    assert.equal(scheduledRes.json().items.length, 1);
+    assert.equal(scheduledRes.json().items[0].curfewTime, '9:30 PM');
+
+    const patchHostel = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/listings/${hostelRes.json().id}`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        waterSupply: 'tanker',
+        hasInverter: true,
+        curfewTime: '10:30 PM',
+      },
+    });
+    assert.equal(patchHostel.statusCode, 200, patchHostel.body);
+    assert.equal(patchHostel.json().waterSupply, 'tanker');
+    assert.equal(patchHostel.json().hasInverter, true);
+    assert.equal(patchHostel.json().curfewTime, '10:30 PM');
   } finally {
     await app.close();
     await rm(uploadDir, { recursive: true, force: true });

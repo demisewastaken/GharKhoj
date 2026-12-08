@@ -1,6 +1,19 @@
 import { getStoredItem } from './storage';
 
 export type ListingCategory = 'room_flat' | 'hostel';
+export type WaterSupply = '24_7' | 'scheduled' | 'tanker';
+
+export const WATER_SUPPLY_OPTIONS: ReadonlyArray<{
+  value: WaterSupply;
+  shortLabel: string;
+  badgeLabel: string;
+}> = [
+  { value: '24_7', shortLabel: '24/7 Water', badgeLabel: '💧 24/7 Water' },
+  { value: 'scheduled', shortLabel: 'Scheduled Tap', badgeLabel: '💧 Scheduled Tap' },
+  { value: 'tanker', shortLabel: 'Tanker / Jar', badgeLabel: '💧 Tanker Water' },
+];
+
+export const CURFEW_OPTIONS = ['No Curfew', '9:30 PM', '10:00 PM', '10:30 PM'] as const;
 
 export const MUNICIPALITIES = ['Kathmandu', 'Lalitpur', 'Pokhara', 'Bhaktapur'] as const;
 export type Municipality = (typeof MUNICIPALITIES)[number];
@@ -81,6 +94,10 @@ export interface RoomListing {
   distanceMeters?: number | null;
   estimatedWalkMinutes: number | null;
   details: ListingDetails;
+  waterSupply?: WaterSupply;
+  hasInverter?: boolean;
+  hasBikeParking?: boolean;
+  curfewTime?: string | null;
   isRented?: boolean;
   createdAt: string;
 }
@@ -95,6 +112,10 @@ export interface ListingFilters {
   lat?: number;
   lng?: number;
   radiusKm?: number;
+  waterSupply?: WaterSupply;
+  hasInverter?: boolean;
+  hasBikeParking?: boolean;
+  noCurfew?: boolean;
   limit?: number;
 }
 
@@ -121,6 +142,10 @@ export interface CreateListingInput {
   photoUrl?: string | null;
   photoUrls?: string[];
   details: ListingDetails;
+  waterSupply?: WaterSupply;
+  hasInverter?: boolean;
+  hasBikeParking?: boolean;
+  curfewTime?: string | null;
 }
 
 export interface CallOwnerResult {
@@ -140,6 +165,10 @@ export interface UpdateListingInput {
   rentPaisa?: number;
   description?: string;
   secondaryAddress?: string;
+  waterSupply?: WaterSupply;
+  hasInverter?: boolean;
+  hasBikeParking?: boolean;
+  curfewTime?: string | null;
   isRented?: boolean;
 }
 
@@ -532,6 +561,57 @@ export function formatDistanceBadge(distanceMeters?: number | null): string | nu
   return `${(rounded / 1000).toFixed(1)} km away`;
 }
 
+export function resolveRentalEssentials(
+  listing: Pick<
+    RoomListing,
+    'category' | 'waterSupply' | 'hasInverter' | 'hasBikeParking' | 'curfewTime' | 'details'
+  >,
+): {
+  waterSupply: WaterSupply;
+  waterBadgeLabel: string;
+  hasInverter: boolean;
+  hasBikeParking: boolean;
+  curfewTime: string | null;
+  isNoCurfew: boolean;
+} {
+  const details = listing.details;
+  const amenitiesLower = (details?.amenities ?? []).map((a) => a.toLowerCase());
+  const waterText = details?.waterFacility?.toLowerCase() ?? '';
+
+  const waterSupply: WaterSupply =
+    listing.waterSupply ??
+    (waterText.includes('tanker') || waterText.includes('boring')
+      ? 'tanker'
+      : waterText.includes('scheduled') || waterText.includes('melamchi')
+        ? 'scheduled'
+        : '24_7');
+
+  const waterBadgeLabel =
+    WATER_SUPPLY_OPTIONS.find((opt) => opt.value === waterSupply)?.badgeLabel ?? '💧 24/7 Water';
+
+  const hasInverter =
+    listing.hasInverter !== undefined
+      ? Boolean(listing.hasInverter)
+      : amenitiesLower.some((a) => a.includes('inverter') || a.includes('solar'));
+
+  const hasBikeParking =
+    listing.hasBikeParking !== undefined
+      ? Boolean(listing.hasBikeParking)
+      : amenitiesLower.some((a) => a.includes('bike parking'));
+
+  const curfewTime = listing.curfewTime ?? null;
+  const isNoCurfew = !curfewTime || curfewTime.trim().toLowerCase() === 'no curfew';
+
+  return {
+    waterSupply,
+    waterBadgeLabel,
+    hasInverter,
+    hasBikeParking,
+    curfewTime,
+    isNoCurfew,
+  };
+}
+
 export function filterSampleListings(filters: ListingFilters): RoomListing[] {
   const campusObj = filters.campus ? CAMPUSES.find((c) => c.id === filters.campus) : undefined;
   const hasNearMe = filters.lat !== undefined && filters.lng !== undefined;
@@ -568,6 +648,11 @@ export function filterSampleListings(filters: ListingFilters): RoomListing[] {
         return false;
       }
     }
+    const essentials = resolveRentalEssentials(item);
+    if (filters.waterSupply && essentials.waterSupply !== filters.waterSupply) return false;
+    if (filters.hasInverter && !essentials.hasInverter) return false;
+    if (filters.hasBikeParking && !essentials.hasBikeParking) return false;
+    if (filters.noCurfew && !essentials.isNoCurfew) return false;
     if (
       hasNearMe &&
       filters.radiusKm !== undefined &&
@@ -740,6 +825,10 @@ export async function fetchListings(
       params.set('radiusKm', String(filters.radiusKm));
     }
   }
+  if (filters.waterSupply) params.set('waterSupply', filters.waterSupply);
+  if (filters.hasInverter) params.set('hasInverter', 'true');
+  if (filters.hasBikeParking) params.set('hasBikeParking', 'true');
+  if (filters.noCurfew) params.set('noCurfew', 'true');
 
   const query = params.toString();
   const response = await fetchWithRetry(`${API_BASE_URL}/api/v1/listings?${query}`, { signal });

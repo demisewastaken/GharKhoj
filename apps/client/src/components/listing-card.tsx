@@ -11,6 +11,7 @@ import {
 
 import { HeartIcon } from '@/components/heart-icon';
 import { PriceSignalBadge } from '@/components/price-signal-badge';
+import { RentalEssentialsPills } from '@/components/rental-essentials-badges';
 import { useAuth } from '@/lib/auth';
 import { callOwnerPhone, openWhatsAppInquiry, paisaToWholeNpr } from '@/lib/contact-actions';
 import { getListingImageSource } from '@/lib/listing-placeholders';
@@ -435,6 +436,8 @@ export function ListingCard({
                 ))}
               </View>
             )}
+
+            <RentalEssentialsPills listing={listing} />
 
             {listing.estimatedWalkMinutes !== null && campusLabel && (
               <Text style={{ fontSize: 12, fontWeight: '600', color: '#A71930' }}>

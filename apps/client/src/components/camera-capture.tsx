@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { RentalEssentialsEditor } from '@/components/rental-essentials-editor';
 import { useAuth } from '@/lib/auth';
 import {
   createListing,
@@ -13,6 +14,7 @@ import {
   MUNICIPALITIES,
   type Municipality,
   ROOM_FLAT_SPEC_OPTIONS,
+  type WaterSupply,
 } from '@/lib/listings';
 import { parseNprToPaisa } from '@/lib/money';
 
@@ -128,6 +130,10 @@ export function CameraCapture() {
     'Bike Parking',
     'High-Speed Wi-Fi',
   ]);
+  const [waterSupply, setWaterSupply] = useState<WaterSupply>('24_7');
+  const [hasInverter, setHasInverter] = useState(false);
+  const [hasBikeParking, setHasBikeParking] = useState(true);
+  const [curfewTime, setCurfewTime] = useState<string | null>('No Curfew');
   const [houseRules, setHouseRules] = useState('');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -333,12 +339,16 @@ export function CameraCapture() {
       setWaterFacility(ROOM_FLAT_SPEC_OPTIONS.water[0]);
       setFloorOrMeals(ROOM_FLAT_SPEC_OPTIONS.floor[1]);
       setAmenities(['Bike Parking', 'High-Speed Wi-Fi']);
+      setHasBikeParking(true);
+      setCurfewTime('No Curfew');
     } else {
       setRoomOrSeater(HOSTEL_SPEC_OPTIONS.seater[1]);
       setWashroomType(HOSTEL_SPEC_OPTIONS.washroom[0]);
       setWaterFacility(HOSTEL_SPEC_OPTIONS.water[0]);
       setFloorOrMeals(HOSTEL_SPEC_OPTIONS.meals[0]);
       setAmenities(['Study Desk & Locker', 'High-Speed Wi-Fi']);
+      setHasBikeParking(false);
+      setCurfewTime('10:00 PM');
     }
   }
 
@@ -580,6 +590,10 @@ export function CameraCapture() {
           ...(trimmedSecondaryAddress ? { secondaryAddress: trimmedSecondaryAddress } : {}),
           ...(houseRules.trim() ? { houseRules: houseRules.trim() } : {}),
         },
+        waterSupply,
+        hasInverter,
+        hasBikeParking,
+        curfewTime,
       });
 
       setCapturedPhotos([]);
@@ -589,6 +603,10 @@ export function CameraCapture() {
       setRentNpr('');
       setDescription('');
       setHouseRules('');
+      setWaterSupply('24_7');
+      setHasInverter(false);
+      setHasBikeParking(category === 'room_flat');
+      setCurfewTime(category === 'hostel' ? '10:00 PM' : 'No Curfew');
       router.push('/my-listings');
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Failed to publish listing.');
@@ -1046,6 +1064,18 @@ export function CameraCapture() {
               </View>
             </View>
           </View>
+
+          <RentalEssentialsEditor
+            category={category}
+            waterSupply={waterSupply}
+            onChangeWaterSupply={setWaterSupply}
+            hasInverter={hasInverter}
+            onToggleInverter={() => setHasInverter((prev) => !prev)}
+            hasBikeParking={hasBikeParking}
+            onToggleBikeParking={() => setHasBikeParking((prev) => !prev)}
+            curfewTime={curfewTime}
+            onChangeCurfewTime={setCurfewTime}
+          />
 
           <View style={{ gap: 6 }}>
             <Text

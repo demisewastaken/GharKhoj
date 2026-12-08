@@ -23,6 +23,7 @@ import {
   type ListingCategory,
   type ListingDetails,
   type Municipality,
+  type WaterSupply,
 } from '../schemas/listing.js';
 import type { QueryableDb } from '../services/otp.js';
 import type { MediaStorageService } from '../services/storage.js';
@@ -53,6 +54,10 @@ interface ListingRow {
   photo_path: string | null;
   photo_urls?: unknown;
   details?: unknown;
+  water_supply?: WaterSupply;
+  has_inverter?: boolean;
+  has_bike_parking?: boolean;
+  curfew_time?: string | null;
   is_rented?: boolean;
   owner_phone_e164: string;
   median_rent_paisa?: string | number | null;
@@ -133,6 +138,10 @@ function mapListingRow(row: ListingRow, storage: MediaStorageService): Listing {
         ? estimateWalkMinutesFromMeters(distanceParsed)
         : null,
     details: normalizeListingDetails(row.details),
+    waterSupply: row.water_supply ?? '24_7',
+    hasInverter: Boolean(row.has_inverter),
+    hasBikeParking: Boolean(row.has_bike_parking),
+    curfewTime: row.curfew_time ?? null,
     isRented: Boolean(row.is_rented),
     createdAt:
       row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
@@ -220,6 +229,10 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
           lng,
           radiusKm,
           includeRented,
+          waterSupply,
+          hasInverter,
+          hasBikeParking,
+          noCurfew,
           limit,
           offset,
         } = request.query;
@@ -228,6 +241,19 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
 
         if (!includeRented) {
           conditions.push(`l.is_rented = FALSE`);
+        }
+        if (waterSupply) {
+          params.push(waterSupply);
+          conditions.push(`l.water_supply = $${params.length}`);
+        }
+        if (hasInverter) {
+          conditions.push(`l.has_inverter = TRUE`);
+        }
+        if (hasBikeParking) {
+          conditions.push(`l.has_bike_parking = TRUE`);
+        }
+        if (noCurfew) {
+          conditions.push(`(l.curfew_time IS NULL OR LOWER(l.curfew_time) = 'no curfew')`);
         }
 
         let distanceSelect = 'NULL::double precision AS distance_meters';
@@ -302,7 +328,9 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
            )
            SELECT l.id, l.owner_id, l.category, l.title, l.municipality, l.tole_landmark,
                   l.description, l.rent_paisa, l.latitude, l.longitude,
-                  l.capture_source, l.photo_path, l.photo_urls, l.details, l.is_rented, u.phone_e164 AS owner_phone_e164,
+                  l.capture_source, l.photo_path, l.photo_urls, l.details,
+                  l.water_supply, l.has_inverter, l.has_bike_parking, l.curfew_time, l.is_rented,
+                  u.phone_e164 AS owner_phone_e164,
                   b.median_rent_paisa,
                   ${distanceSelect},
                   l.created_at
@@ -349,7 +377,9 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
            )
            SELECT l.id, l.owner_id, l.category, l.title, l.municipality, l.tole_landmark,
                   l.description, l.rent_paisa, l.latitude, l.longitude,
-                  l.capture_source, l.photo_path, l.photo_urls, l.details, l.is_rented, u.phone_e164 AS owner_phone_e164,
+                  l.capture_source, l.photo_path, l.photo_urls, l.details,
+                  l.water_supply, l.has_inverter, l.has_bike_parking, l.curfew_time, l.is_rented,
+                  u.phone_e164 AS owner_phone_e164,
                   b.median_rent_paisa,
                   NULL::double precision AS distance_meters,
                   l.created_at
@@ -393,7 +423,9 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
            )
            SELECT l.id, l.owner_id, l.category, l.title, l.municipality, l.tole_landmark,
                   l.description, l.rent_paisa, l.latitude, l.longitude,
-                  l.capture_source, l.photo_path, l.photo_urls, l.details, l.is_rented, u.phone_e164 AS owner_phone_e164,
+                  l.capture_source, l.photo_path, l.photo_urls, l.details,
+                  l.water_supply, l.has_inverter, l.has_bike_parking, l.curfew_time, l.is_rented,
+                  u.phone_e164 AS owner_phone_e164,
                   b.median_rent_paisa,
                   NULL::double precision AS distance_meters,
                   l.created_at
@@ -565,7 +597,9 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
            )
            SELECT l.id, l.owner_id, l.category, l.title, l.municipality, l.tole_landmark,
                   l.description, l.rent_paisa, l.latitude, l.longitude,
-                  l.capture_source, l.photo_path, l.photo_urls, l.details, l.is_rented, u.phone_e164 AS owner_phone_e164,
+                  l.capture_source, l.photo_path, l.photo_urls, l.details,
+                  l.water_supply, l.has_inverter, l.has_bike_parking, l.curfew_time, l.is_rented,
+                  u.phone_e164 AS owner_phone_e164,
                   b.median_rent_paisa,
                   ${distanceSelect},
                   l.created_at
@@ -719,14 +753,19 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
              photo_path,
              photo_urls,
              phash,
-             phash_popcount,
-             image_phashes,
-             details
-           )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13::bit(64), $14, $15::jsonb, $16::jsonb)
-           RETURNING id, owner_id, category, title, municipality, tole_landmark,
-                     description, rent_paisa, latitude, longitude,
-                     capture_source, photo_path, photo_urls, details, is_rented, created_at`,
+              phash_popcount,
+              image_phashes,
+              details,
+              water_supply,
+              has_inverter,
+              has_bike_parking,
+              curfew_time
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13::bit(64), $14, $15::jsonb, $16::jsonb, $17, $18, $19, $20)
+            RETURNING id, owner_id, category, title, municipality, tole_landmark,
+                      description, rent_paisa, latitude, longitude,
+                      capture_source, photo_path, photo_urls, details,
+                      water_supply, has_inverter, has_bike_parking, curfew_time, is_rented, created_at`,
           [
             authUser.id,
             body.category,
@@ -744,6 +783,10 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
             primaryHash ? primaryHash.popcount : null,
             JSON.stringify(allHashStrings),
             JSON.stringify(body.details),
+            body.waterSupply,
+            body.hasInverter,
+            body.hasBikeParking,
+            body.curfewTime ?? null,
           ],
         );
 
@@ -972,6 +1015,22 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
           params.push(body.isRented);
           sets.push(`is_rented = $${params.length}`);
         }
+        if (body.waterSupply !== undefined) {
+          params.push(body.waterSupply);
+          sets.push(`water_supply = $${params.length}`);
+        }
+        if (body.hasInverter !== undefined) {
+          params.push(body.hasInverter);
+          sets.push(`has_inverter = $${params.length}`);
+        }
+        if (body.hasBikeParking !== undefined) {
+          params.push(body.hasBikeParking);
+          sets.push(`has_bike_parking = $${params.length}`);
+        }
+        if (body.curfewTime !== undefined) {
+          params.push(body.curfewTime);
+          sets.push(`curfew_time = $${params.length}`);
+        }
 
         sets.push(`updated_at = NOW()`);
         params.push(id, authUser.id);
@@ -984,7 +1043,8 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
            WHERE id = $${idParam} AND owner_id = $${ownerParam}
            RETURNING id, owner_id, category, title, municipality, tole_landmark,
                      description, rent_paisa, latitude, longitude,
-                     capture_source, photo_path, photo_urls, details, is_rented, created_at`,
+                     capture_source, photo_path, photo_urls, details,
+                     water_supply, has_inverter, has_bike_parking, curfew_time, is_rented, created_at`,
           params,
         );
 

@@ -55,6 +55,10 @@ export default function HomeScreen() {
   const [maxBudgetNpr, setMaxBudgetNpr] = useState('');
   const [campus, setCampus] = useState<CampusId | undefined>(undefined);
   const [maxWalkMinutes, setMaxWalkMinutes] = useState<WalkMinutesOption | undefined>(undefined);
+  const [water24_7Only, setWater24_7Only] = useState(false);
+  const [inverterOnly, setInverterOnly] = useState(false);
+  const [bikeParkingOnly, setBikeParkingOnly] = useState(false);
+  const [noCurfewOnly, setNoCurfewOnly] = useState(false);
   const [listings, setListings] = useState<RoomListing[]>(SAMPLE_LISTINGS);
   const [isConnectingListings, setIsConnectingListings] = useState(true);
   const [usingFallback, setUsingFallback] = useState(false);
@@ -69,6 +73,10 @@ export default function HomeScreen() {
       ...(searchQuery.trim() ? { q: searchQuery.trim() } : {}),
       ...(campus ? { campus } : {}),
       ...(campus && maxWalkMinutes ? { maxWalkMinutes } : {}),
+      ...(water24_7Only ? { waterSupply: '24_7' as const } : {}),
+      ...(inverterOnly ? { hasInverter: true } : {}),
+      ...(bikeParkingOnly ? { hasBikeParking: true } : {}),
+      ...(noCurfewOnly ? { noCurfew: true } : {}),
       ...(userCoords
         ? {
             lat: userCoords.lat,
@@ -77,7 +85,20 @@ export default function HomeScreen() {
           }
         : {}),
     };
-  }, [category, municipality, maxBudgetNpr, searchQuery, campus, maxWalkMinutes, userCoords, radiusKm]);
+  }, [
+    category,
+    municipality,
+    maxBudgetNpr,
+    searchQuery,
+    campus,
+    maxWalkMinutes,
+    water24_7Only,
+    inverterOnly,
+    bikeParkingOnly,
+    noCurfewOnly,
+    userCoords,
+    radiusKm,
+  ]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -538,6 +559,74 @@ export default function HomeScreen() {
             </View>
 
             <NearMeFilterBar />
+
+            {/* Rental Essentials Filter Row */}
+            <View style={{ gap: 6 }}>
+              <Text
+                style={{
+                  fontSize: 11,
+                  fontWeight: '700',
+                  letterSpacing: 0.6,
+                  textTransform: 'uppercase',
+                  color: '#5C5454',
+                }}>
+                Rental Essentials
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {(
+                  [
+                    {
+                      id: 'water_24_7',
+                      label: '💧 24/7 Water',
+                      active: water24_7Only,
+                      toggle: () => setWater24_7Only((p) => !p),
+                    },
+                    {
+                      id: 'inverter',
+                      label: '⚡ Inverter',
+                      active: inverterOnly,
+                      toggle: () => setInverterOnly((p) => !p),
+                    },
+                    {
+                      id: 'bike_parking',
+                      label: '🏍️ Bike Parking',
+                      active: bikeParkingOnly,
+                      toggle: () => setBikeParkingOnly((p) => !p),
+                    },
+                    {
+                      id: 'no_curfew',
+                      label: '🔓 No Curfew',
+                      active: noCurfewOnly,
+                      toggle: () => setNoCurfewOnly((p) => !p),
+                    },
+                  ] as const
+                ).map((item) => (
+                  <Pressable
+                    key={item.id}
+                    accessibilityRole="button"
+                    onPress={item.toggle}
+                    style={{
+                      minHeight: 40,
+                      justifyContent: 'center',
+                      borderRadius: 999,
+                      borderWidth: 1,
+                      borderColor: item.active ? '#A71930' : '#EADDDD',
+                      backgroundColor: item.active ? '#A71930' : '#FFFFFF',
+                      paddingHorizontal: 14,
+                      paddingVertical: 8,
+                    }}>
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontWeight: '600',
+                        color: item.active ? '#FFFFFF' : '#242424',
+                      }}>
+                      {item.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
           </View>
 
           {/* Listings Feed */}

@@ -45,6 +45,10 @@ CREATE TABLE IF NOT EXISTS listings (
   phash_popcount SMALLINT,
   image_phashes JSONB NOT NULL DEFAULT '[]'::jsonb,
   details JSONB NOT NULL DEFAULT '{}'::jsonb,
+  water_supply TEXT NOT NULL DEFAULT '24_7',
+  has_inverter BOOLEAN NOT NULL DEFAULT FALSE,
+  has_bike_parking BOOLEAN NOT NULL DEFAULT FALSE,
+  curfew_time TEXT,
   is_rented BOOLEAN NOT NULL DEFAULT FALSE,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

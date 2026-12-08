@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HeartIcon } from '@/components/heart-icon';
 import { OsmMap } from '@/components/osm-map';
 import { PriceSignalBadge } from '@/components/price-signal-badge';
+import { RentalEssentialsGrid } from '@/components/rental-essentials-badges';
 import { useAuth } from '@/lib/auth';
 import {
   callOwnerPhone,
@@ -1034,6 +1035,8 @@ export default function ListingDetailScreen() {
                 {formatPaisaToNpr(listing.rentPaisa)}/mo
               </Text>
             </View>
+
+            <RentalEssentialsGrid listing={listing} />
 
             {hasSpecs && (
               <View style={{ gap: 12, borderTopWidth: 1, borderTopColor: '#F0E6E6', paddingTop: 14 }}>
