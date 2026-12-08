@@ -1,9 +1,9 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   Image,
-  Linking,
   Modal,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -21,7 +21,12 @@ import { HeartIcon } from '@/components/heart-icon';
 import { OsmMap } from '@/components/osm-map';
 import { PriceSignalBadge } from '@/components/price-signal-badge';
 import { useAuth } from '@/lib/auth';
-import { useSavedListings } from '@/lib/saved-listings';
+import {
+  callOwnerPhone,
+  openWhatsAppInquiry,
+  paisaToWholeNpr,
+  shareListing,
+} from '@/lib/contact-actions';
 import { getListingGallerySources } from '@/lib/listing-placeholders';
 import {
   type CampusId,
@@ -30,11 +35,13 @@ import {
   formatCategoryLabel,
   getCampusLabel,
   getSecondaryAddress,
-  requestOwnerCall,
+  type ListingContactResult,
+  revealListingContact,
   type RoomListing,
 } from '@/lib/listings';
 import { useListingsCache } from '@/lib/listings-cache';
 import { formatPaisaToNpr } from '@/lib/money';
+import { useSavedListings } from '@/lib/saved-listings';
 
 function SpecItem({ label, value }: { label: string; value?: string }) {
   if (!value) return null;
@@ -131,8 +138,16 @@ export default function ListingDetailScreen() {
 
   const [listing, setListing] = useState<RoomListing | null>(cachedListing);
   const [loading, setLoading] = useState(!cachedListing);
-  const [calling, setCalling] = useState(false);
+  const [contact, setContact] = useState<ListingContactResult | null>(null);
+  const [revealingContact, setRevealingContact] = useState(false);
+  const [copiedShare, setCopiedShare] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!token) {
+      setContact(null);
+    }
+  }, [token]);
 
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
   const [measuredGalleryWidth, setMeasuredGalleryWidth] = useState<number | null>(null);
@@ -346,21 +361,64 @@ export default function ListingDetailScreen() {
     }
   }
 
-  async function handleCallOwner() {
+  async function handleRevealContact() {
     if (!listing) return;
     if (!token) {
       router.push('/login');
       return;
     }
-    setCalling(true);
+    setRevealingContact(true);
     setError(null);
     try {
-      const { dialUri } = await requestOwnerCall(token, listing.id);
-      await Linking.openURL(dialUri);
+      const revealed = await revealListingContact(listing.id, token);
+      setContact(revealed);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to reveal owner contact');
+    } finally {
+      setRevealingContact(false);
+    }
+  }
+
+  async function handleCallOwner() {
+    if (!contact) return;
+    setError(null);
+    try {
+      await callOwnerPhone(contact.phoneE164);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to initiate call');
-    } finally {
-      setCalling(false);
+    }
+  }
+
+  async function handleWhatsAppOwner() {
+    if (!listing || !contact) return;
+    setError(null);
+    try {
+      await openWhatsAppInquiry(contact.phoneE164, {
+        title: listing.title,
+        price: paisaToWholeNpr(listing.rentPaisa),
+        city: listing.municipality,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to open WhatsApp');
+    }
+  }
+
+  async function handleShare() {
+    if (!listing) return;
+    setError(null);
+    try {
+      const status = await shareListing({
+        id: listing.id,
+        title: listing.title,
+        price: paisaToWholeNpr(listing.rentPaisa),
+        city: listing.municipality,
+      });
+      if (status === 'copied') {
+        setCopiedShare(true);
+        setTimeout(() => setCopiedShare(false), 2200);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to share listing');
     }
   }
 
@@ -509,7 +567,7 @@ export default function ListingDetailScreen() {
               </Text>
             </Pressable>
 
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={saved ? 'Remove from saved shortlist' : 'Save listing'}
@@ -540,6 +598,32 @@ export default function ListingDetailScreen() {
                     color: saved ? '#FFFFFF' : '#A71930',
                   }}>
                   {saved ? 'Saved' : 'Save'}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Share listing link"
+                onPress={() => void handleShare()}
+                style={{
+                  minHeight: 44,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: copiedShare ? '#15803D' : '#EADDDD',
+                  backgroundColor: copiedShare ? '#ECFDF5' : '#FFFFFF',
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                }}>
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: '700',
+                    color: copiedShare ? '#15803D' : '#242424',
+                  }}>
+                  {copiedShare ? '✓ Copied' : 'Share'}
                 </Text>
               </Pressable>
 
@@ -988,6 +1072,138 @@ export default function ListingDetailScreen() {
             </View>
           </View>
 
+          {/* Direct Owner Contact & Inquiry Section */}
+          <View
+            style={{
+              gap: 12,
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: '#EADDDD',
+              backgroundColor: '#FFFFFF',
+              padding: isMobile ? 16 : 20,
+            }}>
+            <View
+              style={{
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+              }}>
+              <View style={{ flex: 1, flexShrink: 1 }}>
+                <Text
+                  style={{
+                    fontSize: 11,
+                    fontWeight: '700',
+                    letterSpacing: 0.6,
+                    textTransform: 'uppercase',
+                    color: '#5C5454',
+                  }}>
+                  Direct Owner Contact
+                </Text>
+                <Text style={{ marginTop: 4, fontSize: 18, fontWeight: '800', color: '#242424' }}>
+                  {contact
+                    ? `${contact.ownerName || 'Verified Owner'} • ${contact.phoneDisplay}`
+                    : listing.maskedPhone}
+                </Text>
+              </View>
+              {contact && (
+                <View
+                  style={{
+                    borderRadius: 999,
+                    backgroundColor: '#ECFDF5',
+                    borderWidth: 1,
+                    borderColor: '#BBF7D0',
+                    paddingHorizontal: 10,
+                    paddingVertical: 4,
+                  }}>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#15803D' }}>
+                    Unlocked
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            {error && (
+              <Text style={{ fontSize: 13, fontWeight: '500', color: '#D64550' }}>{error}</Text>
+            )}
+
+            {!token ? (
+              <Pressable
+                onPress={() => router.push('/login')}
+                style={{
+                  minHeight: 48,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: 12,
+                  backgroundColor: '#A71930',
+                  paddingHorizontal: 18,
+                  paddingVertical: 12,
+                }}>
+                <Text style={{ fontSize: 14, fontWeight: '700', color: '#FFFFFF' }}>
+                  Verify to Call
+                </Text>
+              </Pressable>
+            ) : !contact ? (
+              <Pressable
+                disabled={revealingContact}
+                onPress={() => void handleRevealContact()}
+                style={{
+                  minHeight: 48,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                  borderRadius: 12,
+                  backgroundColor: revealingContact ? '#881326' : '#A71930',
+                  paddingHorizontal: 18,
+                  paddingVertical: 12,
+                }}>
+                {revealingContact && <ActivityIndicator size="small" color="#FFFFFF" />}
+                <Text style={{ fontSize: 14, fontWeight: '700', color: '#FFFFFF' }}>
+                  {revealingContact ? 'Revealing Owner Contact...' : 'Reveal Owner Contact'}
+                </Text>
+              </Pressable>
+            ) : (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                <Pressable
+                  onPress={() => void handleCallOwner()}
+                  style={{
+                    minHeight: 48,
+                    flex: 1,
+                    minWidth: 140,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: 12,
+                    backgroundColor: '#A71930',
+                    paddingHorizontal: 16,
+                    paddingVertical: 12,
+                  }}>
+                  <Text style={{ fontSize: 14, fontWeight: '700', color: '#FFFFFF' }}>
+                    Call Owner
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void handleWhatsAppOwner()}
+                  style={{
+                    minHeight: 48,
+                    flex: 1,
+                    minWidth: 140,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: 12,
+                    backgroundColor: '#15803D',
+                    paddingHorizontal: 16,
+                    paddingVertical: 12,
+                  }}>
+                  <Text style={{ fontSize: 14, fontWeight: '700', color: '#FFFFFF' }}>
+                    WhatsApp Inquiry
+                  </Text>
+                </Pressable>
+              </View>
+            )}
+          </View>
+
           {/* Embedded OpenStreetMap Pin Preview with + / - Zoom Controls */}
           <View
             style={{
@@ -1072,48 +1288,102 @@ export default function ListingDetailScreen() {
             gap: 12,
           }}>
           <View style={{ minWidth: 0, flex: 1, flexShrink: 1 }}>
-            <Text style={{ fontSize: 12, color: '#5C5454' }}>Owner Phone</Text>
-            <Text style={{ fontSize: 16, fontWeight: '700', color: '#242424' }}>
-              {listing.maskedPhone}
+            <Text style={{ fontSize: 12, color: '#5C5454' }} numberOfLines={1}>
+              {contact ? contact.ownerName || 'Verified Owner' : 'Owner Phone'}
+            </Text>
+            <Text style={{ fontSize: 16, fontWeight: '700', color: '#242424' }} numberOfLines={1}>
+              {contact ? contact.phoneDisplay : listing.maskedPhone}
             </Text>
             {error && <Text style={{ fontSize: 12, fontWeight: '500', color: '#D64550' }}>{error}</Text>}
           </View>
 
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Pressable
-              onPress={handleShowOnMap}
-              style={{
-                minHeight: 44,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 4,
-                borderRadius: 12,
-                borderWidth: 1,
-                borderColor: '#A71930',
-                backgroundColor: '#FCEBED',
-                paddingHorizontal: 14,
-                paddingVertical: 10,
-              }}>
-              <MapPinIcon />
-              <Text style={{ fontSize: 12, fontWeight: '700', color: '#A71930' }}>Map</Text>
-            </Pressable>
-            <Pressable
-              disabled={calling}
-              onPress={() => void handleCallOwner()}
-              style={{
-                minHeight: 44,
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderRadius: 12,
-                backgroundColor: calling ? '#881326' : '#A71930',
-                paddingHorizontal: 18,
-                paddingVertical: 10,
-              }}>
-              <Text style={{ fontSize: 14, fontWeight: '700', color: '#FFFFFF' }}>
-                {calling ? 'Dialing...' : token ? 'Call Owner' : 'Verify to Call'}
-              </Text>
-            </Pressable>
+            {!contact && (
+              <Pressable
+                onPress={handleShowOnMap}
+                style={{
+                  minHeight: 44,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 4,
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: '#A71930',
+                  backgroundColor: '#FCEBED',
+                  paddingHorizontal: 14,
+                  paddingVertical: 10,
+                }}>
+                <MapPinIcon />
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#A71930' }}>Map</Text>
+              </Pressable>
+            )}
+            {!token ? (
+              <Pressable
+                onPress={() => router.push('/login')}
+                style={{
+                  minHeight: 44,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: 12,
+                  backgroundColor: '#A71930',
+                  paddingHorizontal: 18,
+                  paddingVertical: 10,
+                }}>
+                <Text style={{ fontSize: 14, fontWeight: '700', color: '#FFFFFF' }}>
+                  Verify to Call
+                </Text>
+              </Pressable>
+            ) : !contact ? (
+              <Pressable
+                disabled={revealingContact}
+                onPress={() => void handleRevealContact()}
+                style={{
+                  minHeight: 44,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                  borderRadius: 12,
+                  backgroundColor: revealingContact ? '#881326' : '#A71930',
+                  paddingHorizontal: 18,
+                  paddingVertical: 10,
+                }}>
+                {revealingContact && <ActivityIndicator size="small" color="#FFFFFF" />}
+                <Text style={{ fontSize: 14, fontWeight: '700', color: '#FFFFFF' }}>
+                  {revealingContact ? 'Revealing...' : 'Reveal Contact'}
+                </Text>
+              </Pressable>
+            ) : (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Pressable
+                  onPress={() => void handleCallOwner()}
+                  style={{
+                    minHeight: 44,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: 12,
+                    backgroundColor: '#A71930',
+                    paddingHorizontal: 14,
+                    paddingVertical: 10,
+                  }}>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#FFFFFF' }}>Call</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void handleWhatsAppOwner()}
+                  style={{
+                    minHeight: 44,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: 12,
+                    backgroundColor: '#15803D',
+                    paddingHorizontal: 14,
+                    paddingVertical: 10,
+                  }}>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#FFFFFF' }}>WhatsApp</Text>
+                </Pressable>
+              </View>
+            )}
           </View>
         </View>
       </View>

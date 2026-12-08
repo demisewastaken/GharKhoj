@@ -1,3 +1,5 @@
+import { getStoredItem } from './storage';
+
 export type ListingCategory = 'room_flat' | 'hostel';
 
 export const MUNICIPALITIES = ['Kathmandu', 'Lalitpur', 'Pokhara', 'Bhaktapur'] as const;
@@ -119,6 +121,13 @@ export interface CreateListingInput {
 export interface CallOwnerResult {
   dialUri: string;
   maskedPhone: string;
+}
+
+export interface ListingContactResult {
+  listingId: string;
+  ownerName: string | null;
+  phoneE164: string;
+  phoneDisplay: string;
 }
 
 export const API_BASE_URL =
@@ -828,4 +837,31 @@ export async function syncSavedListings(
     throw new Error(`Failed to sync saved listings (${response.status})`);
   }
   return (await response.json()) as { savedIds: string[] };
+}
+
+export async function revealListingContact(
+  listingId: string,
+  explicitToken?: string | null,
+): Promise<ListingContactResult> {
+  const token = explicitToken ?? (await getStoredItem('gharkhoj_auth_token'));
+  if (!token) {
+    throw new Error('Please sign in to reveal owner contact.');
+  }
+
+  const response = await fetch(
+    `${API_BASE_URL}/api/v1/listings/${encodeURIComponent(listingId)}/contact`,
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    },
+  );
+  handleAuthResponseStatus(response.status);
+  if (!response.ok) {
+    const errBody = (await response.json().catch(() => ({}))) as { message?: string; error?: string };
+    throw new Error(
+      errBody.message ?? errBody.error ?? `Failed to reveal owner contact (${response.status})`,
+    );
+  }
+  return (await response.json()) as ListingContactResult;
 }

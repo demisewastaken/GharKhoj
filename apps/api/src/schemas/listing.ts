@@ -114,6 +114,13 @@ export const CallListingResponseSchema = z.object({
   maskedPhone: z.string().min(3),
 });
 
+export const ListingContactResponseSchema = z.object({
+  listingId: z.string().uuid(),
+  ownerName: z.string().nullable(),
+  phoneE164: z.string(),
+  phoneDisplay: z.string(),
+});
+
 export const DeleteListingResponseSchema = z.object({
   deleted: z.literal(true),
   id: z.string().uuid(),

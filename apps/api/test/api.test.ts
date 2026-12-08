@@ -445,6 +445,20 @@ class InMemoryDb implements QueryableDb {
       return { rows: [], rowCount: before - this.savedListings.length, command: 'DELETE', oid: 0, fields: [] };
     }
 
+    if (sql.startsWith('SELECT l.id, u.phone_e164, u.full_name FROM listings l JOIN users u ON l.owner_id = u.id WHERE l.id = $1')) {
+      const [id] = values as [string];
+      const row = this.listings.find((l) => l.id === id);
+      if (!row) return { rows: [], rowCount: 0, command: 'SELECT', oid: 0, fields: [] };
+      const owner = this.users.find((u) => u.id === row.owner_id)!;
+      return {
+        rows: [{ id: row.id, phone_e164: owner.phone_e164, full_name: owner.full_name } as unknown as R],
+        rowCount: 1,
+        command: 'SELECT',
+        oid: 0,
+        fields: [],
+      };
+    }
+
     if (sql.startsWith('SELECT l.id, u.phone_e164 FROM listings l JOIN users u ON u.id = l.owner_id WHERE l.id = $1')) {
       const [id] = values as [string];
       const row = this.listings.find((l) => l.id === id);
@@ -1272,6 +1286,127 @@ test('saved shortlist save, guest sync, list saved, and unsave flow works', asyn
     });
     assert.equal(afterUnsaveRes.statusCode, 200);
     assert.deepEqual(afterUnsaveRes.json().savedIds, [listingTwoId]);
+  } finally {
+    await app.close();
+    await rm(uploadDir, { recursive: true, force: true });
+  }
+});
+
+test('GET /api/v1/listings/:id/contact requires auth and reveals owner contact when authenticated', async () => {
+  const uploadDir = await mkdtemp(path.join(os.tmpdir(), 'gharkhoj-contact-'));
+  const db = new InMemoryDb();
+  const env: AppEnv = {
+    NODE_ENV: 'test',
+    HOST: '127.0.0.1',
+    PORT: 3001,
+    DATABASE_URL: 'postgres://test',
+    DATABASE_SSL: 'false',
+    JWT_SECRET: 'gharkhoj-test-secret-at-least-16-chars',
+    CORS_ORIGINS: '*',
+    WHATSAPP_ACCESS_TOKEN: '',
+    WHATSAPP_PHONE_NUMBER_ID: '',
+    WHATSAPP_OTP_TEMPLATE: 'authentication',
+    UPLOAD_DIR: uploadDir,
+    S3_BUCKET: '',
+    S3_ENDPOINT: '',
+    S3_REGION: 'auto',
+    S3_ACCESS_KEY_ID: '',
+    S3_SECRET_ACCESS_KEY: '',
+    S3_PUBLIC_BASE_URL: '',
+  };
+
+  const { app } = await buildApp(env, {
+    db,
+    otpRateLimiter: new SlidingWindowRateLimiter(5, 60_000),
+  });
+
+  try {
+    // Owner signs in with full name
+    const otpReq = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/request-otp',
+      payload: { phoneE164: '+9779851122334' },
+    });
+    assert.equal(otpReq.statusCode, 200);
+    const verifyRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/verify-otp',
+      payload: {
+        phoneE164: '+9779851122334',
+        code: otpReq.json().devOtp as string,
+        fullName: 'Sita Sharma',
+      },
+    });
+    assert.equal(verifyRes.statusCode, 200);
+    const token = verifyRes.json().token as string;
+
+    const photo = await createPatternImageBase64('checker');
+    const createRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/listings',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        category: 'room_flat',
+        title: 'Sunlit Room near Patan Dhoka',
+        municipality: 'Lalitpur',
+        toleLandmark: 'Patan Dhoka',
+        description: 'Spacious furnished room with 24/7 water.',
+        rentPaisa: 1100000,
+        latitude: 27.6775,
+        longitude: 85.3202,
+        captureSource: 'camera',
+        photoBase64: photo,
+        details: { amenities: ['wifi'] },
+      },
+    });
+    assert.equal(createRes.statusCode, 201, createRes.body);
+    const listingId = createRes.json().id as string;
+
+    // 1. Public listing detail stays masked
+    const publicDetailRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/listings/${listingId}`,
+    });
+    assert.equal(publicDetailRes.statusCode, 200);
+    assert.equal(publicDetailRes.json().maskedPhone, '98********');
+    assert.equal(publicDetailRes.body.includes('9851122334'), false);
+
+    // 2. Unauthenticated contact reveal returns 401
+    const unauthRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/listings/${listingId}/contact`,
+    });
+    assert.equal(unauthRes.statusCode, 401);
+
+    // 3. Authenticated contact reveal returns phoneE164, phoneDisplay, and ownerName
+    const authRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/listings/${listingId}/contact`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    assert.equal(authRes.statusCode, 200, authRes.body);
+    assert.deepEqual(authRes.json(), {
+      listingId,
+      ownerName: 'Sita Sharma',
+      phoneE164: '+9779851122334',
+      phoneDisplay: '+977 9851122334',
+    });
+
+    // 4. Nonexistent listing returns 404
+    const notFoundRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/listings/${crypto.randomUUID()}/contact`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    assert.equal(notFoundRes.statusCode, 404);
+
+    // 5. Invalid UUID returns 400
+    const badIdRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/listings/not-a-uuid/contact',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    assert.equal(badIdRes.statusCode, 400);
   } finally {
     await app.close();
     await rm(uploadDir, { recursive: true, force: true });

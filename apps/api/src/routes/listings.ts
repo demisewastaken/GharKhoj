@@ -8,6 +8,7 @@ import {
   CallListingResponseSchema,
   CreateListingBodySchema,
   DeleteListingResponseSchema,
+  ListingContactResponseSchema,
   ListingDetailQuerySchema,
   ListingDetailsSchema,
   ListListingsQuerySchema,
@@ -31,7 +32,8 @@ import {
   maxStraightLineMetersForWalk,
 } from '../utils/campuses.js';
 import { computeImagePHash, hammingDistance, type PerceptualHashResult } from '../utils/phash.js';
-import { maskPhone } from '../utils/phone.js';
+import { formatPhoneDisplay, maskPhone } from '../utils/phone.js';
+import { SlidingWindowRateLimiter } from '../utils/rate-limit.js';
 
 const PHASH_DUPLICATE_THRESHOLD = 5;
 
@@ -176,10 +178,13 @@ export interface ListingsRoutesDeps {
   db: TransactionalDb;
   storage: MediaStorageService;
   jwtSecret: string;
+  contactRateLimiter?: SlidingWindowRateLimiter;
 }
 
 export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsync {
   const requireAuth = createRequireAuth(deps.jwtSecret);
+  const contactLimiter =
+    deps.contactRateLimiter ?? new SlidingWindowRateLimiter(30, 60 * 60 * 1000);
 
   return async (fastify) => {
     const app = fastify.withTypeProvider<ZodTypeProvider>();
@@ -763,6 +768,67 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
         return {
           dialUri: `tel:${row.phone_e164}`,
           maskedPhone: maskPhone(row.phone_e164),
+        };
+      },
+    );
+
+    app.get(
+      '/listings/:id/contact',
+      {
+        preHandler: requireAuth,
+        schema: {
+          params: ListingParamsSchema,
+          response: {
+            200: ListingContactResponseSchema,
+            401: ErrorResponseSchema,
+            404: ErrorResponseSchema,
+            429: z.object({
+              error: z.string(),
+              message: z.string(),
+              retryAfterSeconds: z.number().int().positive(),
+            }),
+          },
+        },
+      },
+      async (request, reply) => {
+        const authUser = request.user;
+        if (!authUser) {
+          return reply.code(401).send({ error: 'Unauthorized' });
+        }
+
+        const limit = contactLimiter.consume(authUser.id);
+        if (!limit.allowed) {
+          reply.header('Retry-After', String(limit.retryAfterSeconds));
+          return reply.code(429).send({
+            error: 'RATE_LIMIT_EXCEEDED',
+            message: 'Too many contact reveals. Please try again later.',
+            retryAfterSeconds: limit.retryAfterSeconds,
+          });
+        }
+
+        const { id } = request.params;
+        const result = await deps.db.query<{
+          id: string;
+          phone_e164: string;
+          full_name: string | null;
+        }>(
+          `SELECT l.id, u.phone_e164, u.full_name
+           FROM listings l
+           JOIN users u ON l.owner_id = u.id
+           WHERE l.id = $1`,
+          [id],
+        );
+
+        const row = result.rows[0];
+        if (!row) {
+          return reply.code(404).send({ error: 'Listing not found' });
+        }
+
+        return {
+          listingId: row.id,
+          ownerName: row.full_name ?? null,
+          phoneE164: row.phone_e164,
+          phoneDisplay: formatPhoneDisplay(row.phone_e164),
         };
       },
     );
