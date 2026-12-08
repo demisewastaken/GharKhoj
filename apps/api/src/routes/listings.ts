@@ -18,6 +18,7 @@ import {
   SaveToggleResponseSchema,
   SyncSavedListingsBodySchema,
   SyncSavedListingsResponseSchema,
+  UpdateListingBodySchema,
   type Listing,
   type ListingCategory,
   type ListingDetails,
@@ -52,6 +53,7 @@ interface ListingRow {
   photo_path: string | null;
   photo_urls?: unknown;
   details?: unknown;
+  is_rented?: boolean;
   owner_phone_e164: string;
   median_rent_paisa?: string | number | null;
   distance_meters?: number | string | null;
@@ -131,6 +133,7 @@ function mapListingRow(row: ListingRow, storage: MediaStorageService): Listing {
         ? estimateWalkMinutesFromMeters(distanceParsed)
         : null,
     details: normalizeListingDetails(row.details),
+    isRented: Boolean(row.is_rented),
     createdAt:
       row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
   };
@@ -216,11 +219,16 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
           lat,
           lng,
           radiusKm,
+          includeRented,
           limit,
           offset,
         } = request.query;
         const conditions: string[] = [];
         const params: unknown[] = [];
+
+        if (!includeRented) {
+          conditions.push(`l.is_rented = FALSE`);
+        }
 
         let distanceSelect = 'NULL::double precision AS distance_meters';
         let orderByClause = 'l.created_at DESC';
@@ -294,7 +302,7 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
            )
            SELECT l.id, l.owner_id, l.category, l.title, l.municipality, l.tole_landmark,
                   l.description, l.rent_paisa, l.latitude, l.longitude,
-                  l.capture_source, l.photo_path, l.photo_urls, l.details, u.phone_e164 AS owner_phone_e164,
+                  l.capture_source, l.photo_path, l.photo_urls, l.details, l.is_rented, u.phone_e164 AS owner_phone_e164,
                   b.median_rent_paisa,
                   ${distanceSelect},
                   l.created_at
@@ -341,7 +349,7 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
            )
            SELECT l.id, l.owner_id, l.category, l.title, l.municipality, l.tole_landmark,
                   l.description, l.rent_paisa, l.latitude, l.longitude,
-                  l.capture_source, l.photo_path, l.photo_urls, l.details, u.phone_e164 AS owner_phone_e164,
+                  l.capture_source, l.photo_path, l.photo_urls, l.details, l.is_rented, u.phone_e164 AS owner_phone_e164,
                   b.median_rent_paisa,
                   NULL::double precision AS distance_meters,
                   l.created_at
@@ -385,7 +393,7 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
            )
            SELECT l.id, l.owner_id, l.category, l.title, l.municipality, l.tole_landmark,
                   l.description, l.rent_paisa, l.latitude, l.longitude,
-                  l.capture_source, l.photo_path, l.photo_urls, l.details, u.phone_e164 AS owner_phone_e164,
+                  l.capture_source, l.photo_path, l.photo_urls, l.details, l.is_rented, u.phone_e164 AS owner_phone_e164,
                   b.median_rent_paisa,
                   NULL::double precision AS distance_meters,
                   l.created_at
@@ -557,7 +565,7 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
            )
            SELECT l.id, l.owner_id, l.category, l.title, l.municipality, l.tole_landmark,
                   l.description, l.rent_paisa, l.latitude, l.longitude,
-                  l.capture_source, l.photo_path, l.photo_urls, l.details, u.phone_e164 AS owner_phone_e164,
+                  l.capture_source, l.photo_path, l.photo_urls, l.details, l.is_rented, u.phone_e164 AS owner_phone_e164,
                   b.median_rent_paisa,
                   ${distanceSelect},
                   l.created_at
@@ -718,7 +726,7 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13::bit(64), $14, $15::jsonb, $16::jsonb)
            RETURNING id, owner_id, category, title, municipality, tole_landmark,
                      description, rent_paisa, latitude, longitude,
-                     capture_source, photo_path, photo_urls, details, created_at`,
+                     capture_source, photo_path, photo_urls, details, is_rented, created_at`,
           [
             authUser.id,
             body.category,
@@ -869,6 +877,138 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
           phoneE164: row.phone_e164,
           phoneDisplay: formatPhoneDisplay(row.phone_e164),
         };
+      },
+    );
+
+    app.patch(
+      '/listings/:id',
+      {
+        preHandler: requireAuth,
+        schema: {
+          params: ListingParamsSchema,
+          body: UpdateListingBodySchema,
+          response: {
+            200: ListingResponseSchema,
+            400: ErrorResponseSchema,
+            401: ErrorResponseSchema,
+            403: ErrorResponseSchema,
+            404: ErrorResponseSchema,
+          },
+        },
+      },
+      async (request, reply) => {
+        const authUser = request.user;
+        if (!authUser) {
+          return reply.code(401).send({ error: 'Unauthorized' });
+        }
+
+        const { id } = request.params;
+        const body = request.body;
+
+        const existingResult = await deps.db.query<{
+          id: string;
+          owner_id: string;
+          municipality: Municipality;
+          category: ListingCategory;
+          tole_landmark: string;
+          details: unknown;
+        }>(
+          `SELECT id, owner_id, municipality, category, tole_landmark, details
+           FROM listings
+           WHERE id = $1`,
+          [id],
+        );
+
+        const existing = existingResult.rows[0];
+        if (!existing) {
+          return reply.code(404).send({ error: 'Listing not found' });
+        }
+
+        if (existing.owner_id !== authUser.id) {
+          return reply.code(403).send({ error: 'Only the listing owner can edit this listing' });
+        }
+
+        const sets: string[] = [];
+        const params: unknown[] = [];
+
+        if (body.title !== undefined) {
+          params.push(body.title);
+          sets.push(`title = $${params.length}`);
+        }
+
+        const resolvedRentPaisa =
+          body.rentPaisa !== undefined
+            ? body.rentPaisa
+            : body.price !== undefined
+              ? body.price * 100
+              : undefined;
+        if (resolvedRentPaisa !== undefined) {
+          params.push(resolvedRentPaisa);
+          sets.push(`rent_paisa = $${params.length}`);
+        }
+
+        if (body.description !== undefined) {
+          params.push(body.description);
+          sets.push(`description = $${params.length}`);
+        }
+
+        if (body.secondaryAddress !== undefined) {
+          const trimmedAddr = body.secondaryAddress.trim();
+          const currentDetails = normalizeListingDetails(existing.details);
+          const nextDetails: ListingDetails = {
+            ...currentDetails,
+            secondaryAddress: trimmedAddr.length > 0 ? trimmedAddr : undefined,
+          };
+          params.push(JSON.stringify(nextDetails));
+          sets.push(`details = $${params.length}::jsonb`);
+
+          if (trimmedAddr.length >= 2) {
+            params.push(trimmedAddr);
+            sets.push(`tole_landmark = $${params.length}`);
+          }
+        }
+
+        if (body.isRented !== undefined) {
+          params.push(body.isRented);
+          sets.push(`is_rented = $${params.length}`);
+        }
+
+        sets.push(`updated_at = NOW()`);
+        params.push(id, authUser.id);
+        const idParam = params.length - 1;
+        const ownerParam = params.length;
+
+        const updatedRes = await deps.db.query<Omit<ListingRow, 'owner_phone_e164'>>(
+          `UPDATE listings
+           SET ${sets.join(', ')}
+           WHERE id = $${idParam} AND owner_id = $${ownerParam}
+           RETURNING id, owner_id, category, title, municipality, tole_landmark,
+                     description, rent_paisa, latitude, longitude,
+                     capture_source, photo_path, photo_urls, details, is_rented, created_at`,
+          params,
+        );
+
+        const updatedRow = updatedRes.rows[0];
+        if (!updatedRow) {
+          return reply.code(404).send({ error: 'Listing not found' });
+        }
+
+        const medianRes = await deps.db.query<{ median_rent_paisa: string | number | null }>(
+          `SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY rent_paisa) AS median_rent_paisa
+           FROM listings
+           WHERE municipality = $1 AND category = $2`,
+          [existing.municipality, existing.category],
+        );
+
+        return mapListingRow(
+          {
+            ...updatedRow,
+            owner_phone_e164: authUser.phoneE164,
+            median_rent_paisa: medianRes.rows[0]?.median_rent_paisa ?? updatedRow.rent_paisa,
+            distance_meters: null,
+          },
+          deps.storage,
+        );
       },
     );
 

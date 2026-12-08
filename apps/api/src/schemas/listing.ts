@@ -50,6 +50,7 @@ export const ListingSchema = z.object({
   distanceMeters: z.number().nonnegative().nullable().optional(),
   estimatedWalkMinutes: z.number().int().positive().nullable(),
   details: ListingDetailsSchema.default({ amenities: [] }),
+  isRented: z.boolean().default(false),
   createdAt: z.string(),
 });
 
@@ -102,6 +103,7 @@ export const ListListingsQuerySchema = z
     lat: z.coerce.number().min(-90).max(90).optional(),
     lng: z.coerce.number().min(-180).max(180).optional(),
     radiusKm: z.coerce.number().min(0.2).max(50).optional(),
+    includeRented: z.coerce.boolean().optional(),
     limit: z.coerce.number().int().min(1).max(100).default(50),
     offset: z.coerce.number().int().min(0).default(0),
   })
@@ -109,6 +111,29 @@ export const ListListingsQuerySchema = z
     message: 'Both lat and lng must be provided together.',
     path: ['lat'],
   });
+
+export const UpdateListingBodySchema = z
+  .object({
+    title: z.string().trim().min(3).max(120).optional(),
+    rentPaisa: PaisaSchema.optional(),
+    price: z.number().int().positive().max(10_000_000).optional(),
+    description: z.string().trim().max(1000).optional(),
+    secondaryAddress: z.string().trim().max(160).optional(),
+    isRented: z.boolean().optional(),
+  })
+  .strict()
+  .refine(
+    (data) =>
+      data.title !== undefined ||
+      data.rentPaisa !== undefined ||
+      data.price !== undefined ||
+      data.description !== undefined ||
+      data.secondaryAddress !== undefined ||
+      data.isRented !== undefined,
+    {
+      message: 'At least one updatable field must be provided.',
+    },
+  );
 
 export const ListingParamsSchema = z.object({
   id: z.string().uuid(),

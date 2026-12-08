@@ -55,6 +55,12 @@ export async function ensureListingsSchema(pool: QueryableDb): Promise<void> {
     `ALTER TABLE listings ADD COLUMN IF NOT EXISTS image_phashes JSONB NOT NULL DEFAULT '[]'::jsonb`,
   );
   await pool.query(
+    `ALTER TABLE listings ADD COLUMN IF NOT EXISTS is_rented BOOLEAN NOT NULL DEFAULT FALSE`,
+  );
+  await pool.query(
+    `ALTER TABLE listings ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
+  );
+  await pool.query(
     `CREATE TABLE IF NOT EXISTS media_blobs (
        storage_key TEXT PRIMARY KEY,
        content_type TEXT NOT NULL,

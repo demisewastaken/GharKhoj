@@ -81,6 +81,7 @@ export interface RoomListing {
   distanceMeters?: number | null;
   estimatedWalkMinutes: number | null;
   details: ListingDetails;
+  isRented?: boolean;
   createdAt: string;
 }
 
@@ -132,6 +133,14 @@ export interface ListingContactResult {
   ownerName: string | null;
   phoneE164: string;
   phoneDisplay: string;
+}
+
+export interface UpdateListingInput {
+  title?: string;
+  rentPaisa?: number;
+  description?: string;
+  secondaryAddress?: string;
+  isRented?: boolean;
 }
 
 export const API_BASE_URL =
@@ -920,4 +929,35 @@ export async function revealListingContact(
     );
   }
   return (await response.json()) as ListingContactResult;
+}
+
+export async function updateListing(
+  listingId: string,
+  payload: UpdateListingInput,
+  explicitToken?: string | null,
+): Promise<RoomListing> {
+  const token = explicitToken ?? (await getStoredItem('gharkhoj_auth_token'));
+  if (!token) {
+    throw new Error('Please sign in to update this listing.');
+  }
+
+  const response = await fetch(
+    `${API_BASE_URL}/api/v1/listings/${encodeURIComponent(listingId)}`,
+    {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+  handleAuthResponseStatus(response.status);
+  if (!response.ok) {
+    const errBody = (await response.json().catch(() => ({}))) as { message?: string; error?: string };
+    throw new Error(
+      errBody.message ?? errBody.error ?? `Failed to update listing (${response.status})`,
+    );
+  }
+  return (await response.json()) as RoomListing;
 }

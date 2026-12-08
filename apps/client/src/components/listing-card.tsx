@@ -336,6 +336,21 @@ export function ListingCard({
                 </View>
               )}
               <PriceSignalBadge signal={listing.priceSignal} />
+              {listing.isRented && (
+                <View
+                  style={{
+                    backgroundColor: '#FEF3C7',
+                    borderWidth: 1,
+                    borderColor: '#FDE68A',
+                    borderRadius: 999,
+                    paddingHorizontal: 10,
+                    paddingVertical: 4,
+                  }}>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#92400E' }}>
+                    Rented Out
+                  </Text>
+                </View>
+              )}
             </View>
 
             <Text
@@ -523,7 +538,26 @@ export function ListingCard({
                   </Text>
                 </Pressable>
 
-                {!token ? (
+                {listing.isRented ? (
+                  <View
+                    style={{
+                      minHeight: 44,
+                      flexGrow: 1,
+                      minWidth: 128,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: '#EADDDD',
+                      backgroundColor: '#F3EFEF',
+                      paddingHorizontal: 14,
+                      paddingVertical: 10,
+                    }}>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#5C5454' }} numberOfLines={1}>
+                      Already Rented
+                    </Text>
+                  </View>
+                ) : !token ? (
                   <Pressable
                     onPress={() => router.push('/login')}
                     style={{
@@ -667,7 +701,24 @@ export function ListingCard({
                   }}>
                   <Text style={{ fontSize: 13, fontWeight: '600', color: '#A71930' }}>Details</Text>
                 </Pressable>
-                {!token ? (
+                {listing.isRented ? (
+                  <View
+                    style={{
+                      minHeight: 44,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: '#EADDDD',
+                      backgroundColor: '#F3EFEF',
+                      paddingHorizontal: 16,
+                      paddingVertical: 10,
+                    }}>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: '#5C5454' }}>
+                      Already Rented
+                    </Text>
+                  </View>
+                ) : !token ? (
                   <Pressable
                     onPress={() => router.push('/login')}
                     style={{

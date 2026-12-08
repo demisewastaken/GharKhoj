@@ -1,12 +1,15 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Image,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
   Text,
+  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -16,6 +19,7 @@ import { HeartIcon } from '@/components/heart-icon';
 import { ListingCard } from '@/components/listing-card';
 import { TempleSkylineBackdrop } from '@/components/temple-skyline-backdrop';
 import { useAuth } from '@/lib/auth';
+import { paisaToWholeNpr } from '@/lib/contact-actions';
 import { getListingImageSource } from '@/lib/listing-placeholders';
 import {
   deleteListing,
@@ -24,9 +28,10 @@ import {
   formatCategoryLabel,
   SAMPLE_LISTINGS,
   type RoomListing,
+  updateListing,
 } from '@/lib/listings';
 import { useListingsCache } from '@/lib/listings-cache';
-import { formatPaisaToNpr } from '@/lib/money';
+import { formatPaisaToNpr, parseNprToPaisa } from '@/lib/money';
 import { useSavedListings } from '@/lib/saved-listings';
 
 export default function MyListingsScreen() {
@@ -47,6 +52,78 @@ export default function MyListingsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [togglingRentId, setTogglingRentId] = useState<string | null>(null);
+  const [editingListing, setEditingListing] = useState<RoomListing | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editRentNpr, setEditRentNpr] = useState('');
+  const [editSecondaryAddress, setEditSecondaryAddress] = useState('');
+  const [editDescription, setEditDescription] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+
+  function openEditModal(listing: RoomListing) {
+    setEditingListing(listing);
+    setEditTitle(listing.title);
+    setEditRentNpr(String(paisaToWholeNpr(listing.rentPaisa)));
+    setEditSecondaryAddress(listing.details?.secondaryAddress ?? listing.toleLandmark ?? '');
+    setEditDescription(listing.description ?? '');
+    setEditError(null);
+  }
+
+  async function handleToggleRented(listing: RoomListing) {
+    if (!token) return;
+    setTogglingRentId(listing.id);
+    setError(null);
+    try {
+      const updated = await updateListing(
+        listing.id,
+        { isRented: !listing.isRented },
+        token,
+      );
+      setItems((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      upsertListings([updated]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update availability');
+    } finally {
+      setTogglingRentId(null);
+    }
+  }
+
+  async function handleSaveEdit() {
+    if (!editingListing || !token) return;
+    const trimmedTitle = editTitle.trim();
+    if (trimmedTitle.length < 3) {
+      setEditError('Title must be at least 3 characters.');
+      return;
+    }
+    const parsedRentPaisa = parseNprToPaisa(editRentNpr);
+    if (!parsedRentPaisa || parsedRentPaisa <= 0) {
+      setEditError('Please enter a valid monthly rent in Rs.');
+      return;
+    }
+
+    setSavingEdit(true);
+    setEditError(null);
+    try {
+      const updated = await updateListing(
+        editingListing.id,
+        {
+          title: trimmedTitle,
+          rentPaisa: parsedRentPaisa,
+          secondaryAddress: editSecondaryAddress.trim(),
+          description: editDescription.trim(),
+        },
+        token,
+      );
+      setItems((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      upsertListings([updated]);
+      setEditingListing(null);
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : 'Failed to save listing updates');
+    } finally {
+      setSavingEdit(false);
+    }
+  }
 
   const loadMine = useCallback(async () => {
     if (!token) {
@@ -527,15 +604,40 @@ export default function MyListingsScreen() {
                         <View style={{ gap: 6 }}>
                           <View
                             style={{
-                              alignSelf: 'flex-start',
-                              borderRadius: 999,
-                              backgroundColor: '#FCEBED',
-                              paddingHorizontal: 10,
-                              paddingVertical: 3,
+                              flexDirection: 'row',
+                              flexWrap: 'wrap',
+                              alignItems: 'center',
+                              gap: 6,
                             }}>
-                            <Text style={{ fontSize: 11, fontWeight: '600', color: '#A71930' }}>
-                              {formatCategoryLabel(listing.category)}
-                            </Text>
+                            <View
+                              style={{
+                                borderRadius: 999,
+                                backgroundColor: '#FCEBED',
+                                paddingHorizontal: 10,
+                                paddingVertical: 3,
+                              }}>
+                              <Text style={{ fontSize: 11, fontWeight: '600', color: '#A71930' }}>
+                                {formatCategoryLabel(listing.category)}
+                              </Text>
+                            </View>
+                            <View
+                              style={{
+                                borderRadius: 999,
+                                borderWidth: 1,
+                                borderColor: listing.isRented ? '#FDE68A' : '#BBF7D0',
+                                backgroundColor: listing.isRented ? '#FEF3C7' : '#DCFCE7',
+                                paddingHorizontal: 10,
+                                paddingVertical: 3,
+                              }}>
+                              <Text
+                                style={{
+                                  fontSize: 11,
+                                  fontWeight: '700',
+                                  color: listing.isRented ? '#92400E' : '#15803D',
+                                }}>
+                                {listing.isRented ? 'Rented Out' : 'Available'}
+                              </Text>
+                            </View>
                           </View>
                           <Text
                             style={{
@@ -619,26 +721,85 @@ export default function MyListingsScreen() {
                             </View>
                           </View>
                         ) : (
-                          <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
-                            <Pressable
-                              disabled={isDeleting}
-                              onPress={() => handleRemovePress(listing)}
-                              style={{
-                                minHeight: 44,
-                                width: !isHorizontalRow ? '100%' : undefined,
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                borderRadius: 12,
-                                borderWidth: 1,
-                                borderColor: '#F3D0D5',
-                                backgroundColor: '#FCEBED',
-                                paddingHorizontal: 16,
-                                paddingVertical: 8,
-                              }}>
-                              <Text style={{ fontSize: 12, fontWeight: '600', color: '#A71930' }}>
-                                Remove Listing
-                              </Text>
-                            </Pressable>
+                          <View style={{ gap: 8 }}>
+                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                              <Pressable
+                                disabled={togglingRentId === listing.id || isDeleting}
+                                onPress={() => void handleToggleRented(listing)}
+                                style={{
+                                  minHeight: 44,
+                                  flex: 1,
+                                  minWidth: 132,
+                                  flexDirection: 'row',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  gap: 6,
+                                  borderRadius: 12,
+                                  borderWidth: 1,
+                                  borderColor: listing.isRented ? '#BBF7D0' : '#FDE68A',
+                                  backgroundColor: listing.isRented ? '#DCFCE7' : '#FEF3C7',
+                                  paddingHorizontal: 12,
+                                  paddingVertical: 8,
+                                }}>
+                                {togglingRentId === listing.id && (
+                                  <ActivityIndicator
+                                    size="small"
+                                    color={listing.isRented ? '#15803D' : '#92400E'}
+                                  />
+                                )}
+                                <Text
+                                  style={{
+                                    fontSize: 12,
+                                    fontWeight: '700',
+                                    color: listing.isRented ? '#15803D' : '#92400E',
+                                  }}>
+                                  {listing.isRented ? 'Mark as Available' : 'Mark as Rented'}
+                                </Text>
+                              </Pressable>
+
+                              <Pressable
+                                disabled={isDeleting}
+                                onPress={() => openEditModal(listing)}
+                                style={{
+                                  minHeight: 44,
+                                  flex: 1,
+                                  minWidth: 118,
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  borderRadius: 12,
+                                  borderWidth: 1,
+                                  borderColor: '#EADDDD',
+                                  backgroundColor: '#FFFFFF',
+                                  paddingHorizontal: 12,
+                                  paddingVertical: 8,
+                                }}>
+                                <Text style={{ fontSize: 12, fontWeight: '700', color: '#242424' }}>
+                                  Edit Details
+                                </Text>
+                              </Pressable>
+                            </View>
+
+                            <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+                              <Pressable
+                                disabled={isDeleting}
+                                onPress={() => handleRemovePress(listing)}
+                                style={{
+                                  minHeight: 44,
+                                  width: !isHorizontalRow ? '100%' : undefined,
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  borderRadius: 12,
+                                  borderWidth: 1,
+                                  borderColor: '#F3D0D5',
+                                  backgroundColor: '#FCEBED',
+                                  paddingHorizontal: 16,
+                                  paddingVertical: 8,
+                                }}>
+                                <Text style={{ fontSize: 12, fontWeight: '600', color: '#A71930' }}>
+                                  Remove Listing
+                                </Text>
+                              </Pressable>
+                            </View>
                           </View>
                         )}
                       </View>
@@ -650,6 +811,201 @@ export default function MyListingsScreen() {
           )}
         </View>
       </ScrollView>
+
+      {/* Edit Details Modal (GPS & live camera photos remain locked) */}
+      <Modal
+        visible={editingListing !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!savingEdit) setEditingListing(null);
+        }}>
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(20, 16, 16, 0.55)',
+            alignItems: 'center',
+            justifyContent: 'center',
+            paddingHorizontal: 16,
+          }}>
+          <View
+            style={{
+              width: '100%',
+              maxWidth: 520,
+              maxHeight: '90%',
+              borderRadius: 18,
+              borderWidth: 1,
+              borderColor: '#EADDDD',
+              backgroundColor: '#FFFFFF',
+              padding: 18,
+              gap: 12,
+            }}>
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+              <View>
+                <Text style={{ fontSize: 18, fontWeight: '700', color: '#242424' }}>
+                  Edit Listing Details
+                </Text>
+                <View
+                  style={{
+                    marginTop: 8,
+                    borderRadius: 10,
+                    borderWidth: 1,
+                    borderColor: '#F3D0D5',
+                    backgroundColor: '#FCEBED',
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                  }}>
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: '#A71930' }}>
+                    🔒 Live GPS &amp; camera photos stay locked for verification
+                  </Text>
+                </View>
+              </View>
+
+              <View style={{ gap: 4 }}>
+                <Text style={{ fontSize: 12, fontWeight: '600', color: '#5C5454' }}>Title</Text>
+                <TextInput
+                  value={editTitle}
+                  onChangeText={setEditTitle}
+                  placeholder="Listing title"
+                  placeholderTextColor="#8E8484"
+                  maxLength={120}
+                  style={{
+                    minHeight: 44,
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: '#EADDDD',
+                    backgroundColor: '#FAF6F6',
+                    paddingHorizontal: 12,
+                    paddingVertical: 10,
+                    fontSize: 14,
+                    color: '#242424',
+                  }}
+                />
+              </View>
+
+              <View style={{ gap: 4 }}>
+                <Text style={{ fontSize: 12, fontWeight: '600', color: '#5C5454' }}>
+                  Monthly Rent (Rs.)
+                </Text>
+                <TextInput
+                  value={editRentNpr}
+                  onChangeText={setEditRentNpr}
+                  keyboardType="numeric"
+                  placeholder="e.g., 12000"
+                  placeholderTextColor="#8E8484"
+                  style={{
+                    minHeight: 44,
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: '#EADDDD',
+                    backgroundColor: '#FAF6F6',
+                    paddingHorizontal: 12,
+                    paddingVertical: 10,
+                    fontSize: 14,
+                    color: '#242424',
+                  }}
+                />
+              </View>
+
+              <View style={{ gap: 4 }}>
+                <Text style={{ fontSize: 12, fontWeight: '600', color: '#5C5454' }}>
+                  Secondary Address / Landmark
+                </Text>
+                <TextInput
+                  value={editSecondaryAddress}
+                  onChangeText={setEditSecondaryAddress}
+                  placeholder="Tole, gate, or nearby landmark"
+                  placeholderTextColor="#8E8484"
+                  maxLength={160}
+                  style={{
+                    minHeight: 44,
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: '#EADDDD',
+                    backgroundColor: '#FAF6F6',
+                    paddingHorizontal: 12,
+                    paddingVertical: 10,
+                    fontSize: 14,
+                    color: '#242424',
+                  }}
+                />
+              </View>
+
+              <View style={{ gap: 4 }}>
+                <Text style={{ fontSize: 12, fontWeight: '600', color: '#5C5454' }}>
+                  Description
+                </Text>
+                <TextInput
+                  value={editDescription}
+                  onChangeText={setEditDescription}
+                  placeholder="Room features, water schedule, rules..."
+                  placeholderTextColor="#8E8484"
+                  multiline
+                  maxLength={1000}
+                  style={{
+                    minHeight: 88,
+                    textAlignVertical: 'top',
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: '#EADDDD',
+                    backgroundColor: '#FAF6F6',
+                    paddingHorizontal: 12,
+                    paddingVertical: 10,
+                    fontSize: 14,
+                    color: '#242424',
+                  }}
+                />
+              </View>
+
+              {editError && (
+                <Text style={{ fontSize: 12, fontWeight: '600', color: '#D64550' }}>
+                  {editError}
+                </Text>
+              )}
+
+              <View style={{ flexDirection: 'row', gap: 10, paddingTop: 4 }}>
+                <Pressable
+                  disabled={savingEdit}
+                  onPress={() => setEditingListing(null)}
+                  style={{
+                    minHeight: 44,
+                    flex: 1,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: '#EADDDD',
+                    backgroundColor: '#FAF6F6',
+                    paddingHorizontal: 14,
+                    paddingVertical: 10,
+                  }}>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#242424' }}>Cancel</Text>
+                </Pressable>
+                <Pressable
+                  disabled={savingEdit}
+                  onPress={() => void handleSaveEdit()}
+                  style={{
+                    minHeight: 44,
+                    flex: 1,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    borderRadius: 12,
+                    backgroundColor: savingEdit ? '#881326' : '#A71930',
+                    paddingHorizontal: 14,
+                    paddingVertical: 10,
+                  }}>
+                  {savingEdit && <ActivityIndicator size="small" color="#FFFFFF" />}
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#FFFFFF' }}>
+                    {savingEdit ? 'Saving...' : 'Save Changes'}
+                  </Text>
+                </Pressable>
+              </View>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }

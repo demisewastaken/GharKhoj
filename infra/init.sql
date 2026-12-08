@@ -45,6 +45,8 @@ CREATE TABLE IF NOT EXISTS listings (
   phash_popcount SMALLINT,
   image_phashes JSONB NOT NULL DEFAULT '[]'::jsonb,
   details JSONB NOT NULL DEFAULT '{}'::jsonb,
+  is_rented BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

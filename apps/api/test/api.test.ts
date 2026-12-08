@@ -50,7 +50,9 @@ interface MemListing {
   phash_popcount: number | null;
   image_phashes: string[];
   details: unknown;
+  is_rented: boolean;
   created_at: Date;
+  updated_at: Date;
 }
 
 function medianOf(values: number[]): number | null {
@@ -346,7 +348,9 @@ class InMemoryDb implements QueryableDb {
         phash_popcount: phashPopcount,
         image_phashes: typeof imagePhashesRaw === 'string' ? JSON.parse(imagePhashesRaw) : [],
         details: typeof detailsRaw === 'string' ? JSON.parse(detailsRaw) : detailsRaw,
+        is_rented: false,
         created_at: new Date(),
+        updated_at: new Date(),
       };
       this.listings.push(row);
       return { rows: [row as unknown as R], rowCount: 1, command: 'INSERT', oid: 0, fields: [] };
@@ -443,6 +447,60 @@ class InMemoryDb implements QueryableDb {
         (s) => !(s.user_id === userId && s.listing_id === listingId),
       );
       return { rows: [], rowCount: before - this.savedListings.length, command: 'DELETE', oid: 0, fields: [] };
+    }
+
+    if (sql.startsWith('SELECT id, owner_id, municipality, category, tole_landmark, details FROM listings WHERE id = $1')) {
+      const [id] = values as [string];
+      const found = this.listings.find((l) => l.id === id);
+      if (!found) return { rows: [], rowCount: 0, command: 'SELECT', oid: 0, fields: [] };
+      return {
+        rows: [
+          {
+            id: found.id,
+            owner_id: found.owner_id,
+            municipality: found.municipality,
+            category: found.category,
+            tole_landmark: found.tole_landmark,
+            details: found.details,
+          } as unknown as R,
+        ],
+        rowCount: 1,
+        command: 'SELECT',
+        oid: 0,
+        fields: [],
+      };
+    }
+
+    if (sql.startsWith('UPDATE listings SET')) {
+      const id = values[values.length - 2] as string;
+      const ownerId = values[values.length - 1] as string;
+      const listing = this.listings.find((l) => l.id === id && l.owner_id === ownerId);
+      if (!listing) return { rows: [], rowCount: 0, command: 'UPDATE', oid: 0, fields: [] };
+
+      const setClause = sql.slice('UPDATE listings SET '.length, sql.indexOf(' WHERE '));
+      const parts = setClause.split(',').map((p) => p.trim());
+      for (const part of parts) {
+        const match = /^([a-z_]+)\s*=\s*\$(\d+)/.exec(part);
+        if (!match) continue;
+        const col = match[1];
+        const paramIdx = Number(match[2]) - 1;
+        const val = values[paramIdx];
+        if (col === 'title') listing.title = String(val);
+        else if (col === 'rent_paisa') listing.rent_paisa = String(val);
+        else if (col === 'description') listing.description = String(val);
+        else if (col === 'details') {
+          listing.details = typeof val === 'string' ? JSON.parse(val) : val;
+        } else if (col === 'tole_landmark') listing.tole_landmark = String(val);
+        else if (col === 'is_rented') listing.is_rented = Boolean(val);
+      }
+      listing.updated_at = new Date();
+      return {
+        rows: [listing as unknown as R],
+        rowCount: 1,
+        command: 'UPDATE',
+        oid: 0,
+        fields: [],
+      };
     }
 
     if (sql.startsWith('SELECT l.id, u.phone_e164, u.full_name FROM listings l JOIN users u ON l.owner_id = u.id WHERE l.id = $1')) {
@@ -555,6 +613,9 @@ class InMemoryDb implements QueryableDb {
           };
         })
         .filter((item) => {
+          if (sql.includes('l.is_rented = FALSE') && item.is_rented) {
+            return false;
+          }
           if (maxMeters !== null && (item.distance_meters === null || item.distance_meters > maxMeters)) {
             return false;
           }
@@ -1579,6 +1640,172 @@ test('GET /api/v1/listings supports PostGIS Near Me distance sorting and radiusK
     assert.equal(radiusItems[0]?.title, 'Nearest Pulchowk Studio');
     assert.equal(radiusItems[1]?.title, 'Medium Patan Hostel');
     assert.ok(radiusItems.every((item) => item.distanceMeters <= 2000));
+  } finally {
+    await app.close();
+    await rm(uploadDir, { recursive: true, force: true });
+  }
+});
+
+test('PATCH /api/v1/listings/:id updates editable details, toggles isRented visibility, and blocks non-owners or photo tampering', async () => {
+  const uploadDir = await mkdtemp(path.join(os.tmpdir(), 'gharkhoj-patch-'));
+  const db = new InMemoryDb();
+  const env: AppEnv = {
+    NODE_ENV: 'test',
+    HOST: '127.0.0.1',
+    PORT: 3001,
+    DATABASE_URL: 'postgres://test',
+    DATABASE_SSL: 'false',
+    JWT_SECRET: 'gharkhoj-test-secret-at-least-16-chars',
+    CORS_ORIGINS: '*',
+    WHATSAPP_ACCESS_TOKEN: '',
+    WHATSAPP_PHONE_NUMBER_ID: '',
+    WHATSAPP_OTP_TEMPLATE: 'authentication',
+    UPLOAD_DIR: uploadDir,
+    S3_BUCKET: '',
+    S3_ENDPOINT: '',
+    S3_REGION: 'auto',
+    S3_ACCESS_KEY_ID: '',
+    S3_SECRET_ACCESS_KEY: '',
+    S3_PUBLIC_BASE_URL: '',
+  };
+
+  const { app } = await buildApp(env, {
+    db,
+    otpRateLimiter: new SlidingWindowRateLimiter(10, 60_000),
+  });
+
+  try {
+    const ownerOtp = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/request-otp',
+      payload: { phoneE164: '+9779871122334' },
+    });
+    const ownerVerify = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/verify-otp',
+      payload: { phoneE164: '+9779871122334', code: ownerOtp.json().devOtp as string },
+    });
+    const ownerToken = ownerVerify.json().token as string;
+
+    const otherOtp = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/request-otp',
+      payload: { phoneE164: '+9779881122334' },
+    });
+    const otherVerify = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/verify-otp',
+      payload: { phoneE164: '+9779881122334', code: otherOtp.json().devOtp as string },
+    });
+    const otherToken = otherVerify.json().token as string;
+
+    const photo = await createPatternImageBase64('rings');
+    const createRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/listings',
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: {
+        category: 'room_flat',
+        title: 'Cozy Room in Jhamsikhel',
+        municipality: 'Lalitpur',
+        toleLandmark: 'Jhamsikhel Lane 2',
+        description: 'Bright corner room.',
+        rentPaisa: 1200000,
+        latitude: 27.6798,
+        longitude: 85.3112,
+        captureSource: 'camera',
+        photoBase64: photo,
+        details: { amenities: ['wifi'], secondaryAddress: 'Jhamsikhel Lane 2' },
+      },
+    });
+    assert.equal(createRes.statusCode, 201, createRes.body);
+    const created = createRes.json() as {
+      id: string;
+      photoUrls: string[];
+      isRented: boolean;
+    };
+    assert.equal(created.isRented, false);
+
+    // 1. Non-owner is blocked with 403
+    const forbiddenRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/listings/${created.id}`,
+      headers: { authorization: `Bearer ${otherToken}` },
+      payload: { title: 'Hijacked Room' },
+    });
+    assert.equal(forbiddenRes.statusCode, 403);
+
+    // 2. Attempting to overwrite GPS coordinates or photoUrls returns 400 strict validation error
+    const gpsTamperRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/listings/${created.id}`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: { latitude: 27.7, photoUrls: ['https://evil.example.com/fake.jpg'] },
+    });
+    assert.equal(gpsTamperRes.statusCode, 400);
+
+    // 3. Empty PATCH body returns 400
+    const emptyRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/listings/${created.id}`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: {},
+    });
+    assert.equal(emptyRes.statusCode, 400);
+
+    // 4. Owner updates title, rentPaisa, secondaryAddress, description, and marks as rented
+    const patchRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/listings/${created.id}`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: {
+        title: 'Renovated Room in Jhamsikhel',
+        rentPaisa: 1350000,
+        secondaryAddress: 'Beside Arun Thapa Chowk',
+        description: 'Freshly painted with solar water.',
+        isRented: true,
+      },
+    });
+    assert.equal(patchRes.statusCode, 200, patchRes.body);
+    const updated = patchRes.json();
+    assert.equal(updated.title, 'Renovated Room in Jhamsikhel');
+    assert.equal(updated.rentPaisa, 1350000);
+    assert.equal(updated.details.secondaryAddress, 'Beside Arun Thapa Chowk');
+    assert.equal(updated.toleLandmark, 'Beside Arun Thapa Chowk');
+    assert.equal(updated.description, 'Freshly painted with solar water.');
+    assert.equal(updated.isRented, true);
+    assert.deepEqual(updated.photoUrls, created.photoUrls);
+
+    // 5. Public GET /listings hides rented listing by default, reveals when ?includeRented=true
+    const publicList = await app.inject({ method: 'GET', url: '/api/v1/listings' });
+    assert.equal(publicList.statusCode, 200);
+    assert.equal(
+      publicList.json().items.some((item: { id: string }) => item.id === created.id),
+      false,
+    );
+
+    const includeRentedList = await app.inject({
+      method: 'GET',
+      url: '/api/v1/listings?includeRented=true',
+    });
+    assert.equal(includeRentedList.statusCode, 200);
+    assert.equal(
+      includeRentedList.json().items.some((item: { id: string }) => item.id === created.id),
+      true,
+    );
+
+    // 6. Direct GET /listings/:id and /listings/mine still return the rented listing
+    const detailRes = await app.inject({ method: 'GET', url: `/api/v1/listings/${created.id}` });
+    assert.equal(detailRes.statusCode, 200);
+    assert.equal(detailRes.json().isRented, true);
+
+    const mineRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/listings/mine',
+      headers: { authorization: `Bearer ${ownerToken}` },
+    });
+    assert.equal(mineRes.statusCode, 200);
+    assert.equal(mineRes.json().items[0].isRented, true);
   } finally {
     await app.close();
     await rm(uploadDir, { recursive: true, force: true });
