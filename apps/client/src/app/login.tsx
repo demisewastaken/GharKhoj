@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   Alert,
+  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -211,7 +212,13 @@ export default function LoginScreen() {
           paddingTop: Platform.OS === 'web' ? insets.top : 0,
         }}>
         <TempleSkylineBackdrop />
-        <ScrollView style={{ flex: 1, zIndex: 1 }} contentContainerStyle={scrollContentStyle}>
+        <KeyboardAvoidingView
+          style={{ flex: 1, zIndex: 1 }}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+          <ScrollView
+            style={{ flex: 1 }}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={scrollContentStyle}>
           <View
             className="mx-auto w-full max-w-[760px]"
             style={{
@@ -522,7 +529,8 @@ export default function LoginScreen() {
               <InstallAppBanner />
             </View>
           </View>
-        </ScrollView>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </View>
     );
   }
@@ -536,7 +544,13 @@ export default function LoginScreen() {
         paddingTop: Platform.OS === 'web' ? insets.top : 0,
       }}>
       <TempleSkylineBackdrop />
-      <ScrollView style={{ flex: 1, zIndex: 1 }} contentContainerStyle={scrollContentStyle}>
+      <KeyboardAvoidingView
+        style={{ flex: 1, zIndex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView
+          style={{ flex: 1 }}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={scrollContentStyle}>
         <View
           className="mx-auto w-full max-w-[760px]"
           style={{
@@ -780,7 +794,8 @@ export default function LoginScreen() {
             <InstallAppBanner />
           </View>
         </View>
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }

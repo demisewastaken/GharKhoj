@@ -1,4 +1,11 @@
-import { Platform, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CameraCapture } from '@/components/camera-capture';
@@ -74,14 +81,18 @@ export default function CaptureScreen() {
       }}>
       <TempleSkylineBackdrop />
 
-      <ScrollView
+      <KeyboardAvoidingView
         style={{ flex: 1, zIndex: 1 }}
-        contentContainerStyle={{
-          alignItems: 'center',
-          paddingHorizontal: 14,
-          paddingTop: Platform.OS === 'web' ? (isMobile ? 80 : 112) : 16,
-          paddingBottom: 110,
-        }}>
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView
+          style={{ flex: 1 }}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{
+            alignItems: 'center',
+            paddingHorizontal: 14,
+            paddingTop: Platform.OS === 'web' ? (isMobile ? 80 : 112) : 16,
+            paddingBottom: 110,
+          }}>
         <View
           className="mx-auto w-full max-w-[760px]"
           style={{
@@ -123,7 +134,8 @@ export default function CaptureScreen() {
 
           <CameraCapture />
         </View>
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }

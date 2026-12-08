@@ -4,6 +4,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -245,6 +246,7 @@ export default function MyListingsScreen() {
       <TempleSkylineBackdrop />
       <ScrollView
         style={{ flex: 1, zIndex: 1 }}
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
           alignItems: 'center',
           paddingHorizontal: 14,
@@ -836,13 +838,16 @@ export default function MyListingsScreen() {
         onRequestClose={() => {
           if (!savingEdit) setEditingListing(null);
         }}>
-        <View
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={{
             flex: 1,
             backgroundColor: 'rgba(20, 16, 16, 0.55)',
             alignItems: 'center',
             justifyContent: 'center',
             paddingHorizontal: 16,
+            paddingTop: insets.top,
+            paddingBottom: insets.bottom,
           }}>
           <View
             style={{
@@ -856,7 +861,10 @@ export default function MyListingsScreen() {
               padding: 18,
               gap: 12,
             }}>
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ gap: 12 }}>
               <View>
                 <Text style={{ fontSize: 18, fontWeight: '700', color: '#242424' }}>
                   Edit Listing Details
@@ -1032,7 +1040,7 @@ export default function MyListingsScreen() {
               </View>
             </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );

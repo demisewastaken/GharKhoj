@@ -78,26 +78,28 @@ export async function shareListing(
     return result.action === Share.dismissedAction ? 'cancelled' : 'shared';
   }
 
-  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-    try {
-      await navigator.share({
-        title: listing.title,
-        text: shareText,
-        url,
-      });
-      return 'shared';
-    } catch (err) {
-      if (err instanceof Error && err.name === 'AbortError') {
-        return 'cancelled';
+  if (Platform.OS === 'web') {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: listing.title,
+          text: shareText,
+          url,
+        });
+        return 'shared';
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return 'cancelled';
+        }
+        // Fall back to copying the URL below when Web Share is rejected or blocked.
       }
-      // Fall back to copying the URL below when Web Share is rejected or blocked.
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(url);
+      return 'copied';
     }
   }
 
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(url);
-    return 'copied';
-  }
-
-  throw new Error('Sharing is unavailable in this browser.');
+  throw new Error('Sharing is unavailable on this device.');
 }

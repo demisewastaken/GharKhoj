@@ -253,6 +253,7 @@ export default function HomeScreen() {
       }}>
       <ScrollView
         style={{ flex: 1 }}
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
           alignItems: 'center',
           paddingHorizontal: 14,

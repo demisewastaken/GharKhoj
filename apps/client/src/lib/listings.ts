@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 import { getStoredItem } from './storage';
 
 export type ListingCategory = 'room_flat' | 'hostel';
@@ -172,8 +174,18 @@ export interface UpdateListingInput {
   isRented?: boolean;
 }
 
+const DEFAULT_NATIVE_API_URL = 'https://gharkhoj-tvvc.onrender.com';
+const RAW_ENV_API_URL = process.env.EXPO_PUBLIC_API_URL?.trim();
+
 export const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL?.trim() || 'http://localhost:3001';
+  Platform.OS !== 'web'
+    ? RAW_ENV_API_URL &&
+      !RAW_ENV_API_URL.includes('localhost') &&
+      !RAW_ENV_API_URL.includes('127.0.0.1') &&
+      RAW_ENV_API_URL.startsWith('http')
+      ? RAW_ENV_API_URL
+      : DEFAULT_NATIVE_API_URL
+    : RAW_ENV_API_URL || 'http://localhost:3001';
 
 export const SAMPLE_LISTINGS: RoomListing[] = [
   // Lalitpur (Pulchowk, Kupondole, Jhamsikhel)

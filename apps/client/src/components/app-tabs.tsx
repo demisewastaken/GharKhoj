@@ -105,6 +105,7 @@ export default function AppTabs() {
               </View>
               <Text
                 numberOfLines={1}
+                maxFontSizeMultiplier={1.15}
                 style={{
                   marginTop: 2,
                   fontSize: 10,
