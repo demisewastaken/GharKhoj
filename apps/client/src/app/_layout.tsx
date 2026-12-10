@@ -16,6 +16,7 @@ import { Platform, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import AppTabs from '@/components/app-tabs';
+import { ServerWakeupOverlay } from '@/components/server-wakeup-overlay';
 import { BrandPalette } from '@/constants/theme';
 import { ApiHealthProvider } from '@/lib/api-health';
 import { AuthProvider } from '@/lib/auth';
@@ -105,6 +106,7 @@ export default function RootLayout() {
                     <View style={{ flex: 1, backgroundColor: '#FFF5F5' }} className="flex-1 bg-[#FFF5F5]">
                       <Stack screenOptions={{ headerShown: false, animation: 'none' }} />
                       <AppTabs />
+                      <ServerWakeupOverlay />
                     </View>
                   ) : (
                     <SafeAreaView
@@ -112,6 +114,7 @@ export default function RootLayout() {
                       style={{ flex: 1, backgroundColor: '#FFF5F5' }}>
                       <Stack screenOptions={{ headerShown: false, animation: 'none' }} />
                       <AppTabs />
+                      <ServerWakeupOverlay />
                     </SafeAreaView>
                   )}
                 </ThemeProvider>

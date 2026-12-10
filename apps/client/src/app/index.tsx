@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Image,
   Platform,
@@ -44,8 +44,8 @@ export default function HomeScreen() {
   const isMobile = width < 768;
   const isCompact = width < 640;
 
-  const { apiStatus, markOnline, markOfflineIfNotOnline } = useApiHealth();
-  const { upsertListings } = useListingsCache();
+  const { apiStatus, status: apiHealthStatus, markOnline, markOfflineIfNotOnline } = useApiHealth();
+  const { upsertListings, refreshGeneration } = useListingsCache();
   const { savedIds, isSaved } = useSavedListings();
   const { coords: userCoords, radiusKm } = useUserLocation();
   const [savedOnly, setSavedOnly] = useState(false);
@@ -62,6 +62,22 @@ export default function HomeScreen() {
   const [listings, setListings] = useState<RoomListing[]>(SAMPLE_LISTINGS);
   const [isConnectingListings, setIsConnectingListings] = useState(true);
   const [usingFallback, setUsingFallback] = useState(false);
+  const [wakeupReloadTick, setWakeupReloadTick] = useState(0);
+  const prevHealthStatusRef = useRef(apiHealthStatus);
+
+  useEffect(() => {
+    const prev = prevHealthStatusRef.current;
+    prevHealthStatusRef.current = apiHealthStatus;
+    if (apiHealthStatus === 'online' && (prev === 'waking' || prev === 'offline' || usingFallback)) {
+      setWakeupReloadTick((n) => n + 1);
+    }
+  }, [apiHealthStatus, usingFallback]);
+
+  useEffect(() => {
+    if (refreshGeneration > 0 && usingFallback) {
+      setWakeupReloadTick((n) => n + 1);
+    }
+  }, [refreshGeneration, usingFallback]);
 
   const activeFilters = useMemo<ListingFilters>(() => {
     const parsedMax = maxBudgetNpr.trim() ? parseNprToPaisa(maxBudgetNpr) : null;
@@ -127,7 +143,7 @@ export default function HomeScreen() {
     return () => {
       controller.abort();
     };
-  }, [activeFilters, markOnline, markOfflineIfNotOnline, upsertListings]);
+  }, [activeFilters, wakeupReloadTick, markOnline, markOfflineIfNotOnline, upsertListings]);
 
   const displayedListings = useMemo(
     () => (savedOnly ? listings.filter((item) => isSaved(item.id)) : listings),

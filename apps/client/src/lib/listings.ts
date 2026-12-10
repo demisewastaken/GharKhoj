@@ -803,9 +803,16 @@ export async function fetchWithRetry(
   throw lastError instanceof Error ? lastError : new Error('Failed to reach server');
 }
 
-export async function fetchApiHealth(signal?: AbortSignal): Promise<boolean> {
+export async function fetchApiHealth(
+  signal?: AbortSignal,
+  options?: { maxAttempts?: number; timeoutMs?: number },
+): Promise<boolean> {
   try {
-    const response = await fetchWithRetry(`${API_BASE_URL}/health`, { signal });
+    const response = await fetchWithRetry(`${API_BASE_URL}/health`, {
+      signal,
+      maxAttempts: options?.maxAttempts,
+      timeoutMs: options?.timeoutMs,
+    });
     if (!response.ok) {
       return false;
     }

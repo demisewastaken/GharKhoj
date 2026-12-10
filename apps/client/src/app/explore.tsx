@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -37,13 +37,30 @@ export default function ExploreMapScreen() {
   const paramLat = params.lat ? Number(params.lat) : undefined;
   const paramLng = params.lng ? Number(params.lng) : undefined;
 
-  const { apiStatus, markOnline, markOfflineIfNotOnline } = useApiHealth();
-  const { upsertListings } = useListingsCache();
+  const { apiStatus, status: apiHealthStatus, markOnline, markOfflineIfNotOnline } = useApiHealth();
+  const { upsertListings, refreshGeneration } = useListingsCache();
   const { coords: userCoords, radiusKm } = useUserLocation();
   const [category, setCategory] = useState<'all' | ListingCategory>('all');
   const [campus, setCampus] = useState<CampusId | undefined>(undefined);
   const [maxWalkMinutes, setMaxWalkMinutes] = useState<WalkMinutesOption | undefined>(undefined);
   const [listings, setListings] = useState<RoomListing[]>(SAMPLE_LISTINGS);
+  const [usingFallback, setUsingFallback] = useState(false);
+  const [wakeupReloadTick, setWakeupReloadTick] = useState(0);
+  const prevHealthStatusRef = useRef(apiHealthStatus);
+
+  useEffect(() => {
+    const prev = prevHealthStatusRef.current;
+    prevHealthStatusRef.current = apiHealthStatus;
+    if (apiHealthStatus === 'online' && (prev === 'waking' || prev === 'offline' || usingFallback)) {
+      setWakeupReloadTick((n) => n + 1);
+    }
+  }, [apiHealthStatus, usingFallback]);
+
+  useEffect(() => {
+    if (refreshGeneration > 0 && usingFallback) {
+      setWakeupReloadTick((n) => n + 1);
+    }
+  }, [refreshGeneration, usingFallback]);
   const [pinnedTargetListing, setPinnedTargetListing] = useState<RoomListing | null>(null);
   const [selectedListing, setSelectedListing] = useState<RoomListing | null>(null);
 
@@ -70,6 +87,7 @@ export default function ExploreMapScreen() {
       .then((items) => {
         if (!controller.signal.aborted) {
           setListings(items);
+          setUsingFallback(false);
           upsertListings(items);
           markOnline();
         }
@@ -77,13 +95,14 @@ export default function ExploreMapScreen() {
       .catch(() => {
         if (!controller.signal.aborted) {
           setListings(filterSampleListings(filters));
+          setUsingFallback(true);
           markOfflineIfNotOnline();
         }
       });
     return () => {
       controller.abort();
     };
-  }, [filters, markOnline, markOfflineIfNotOnline, upsertListings]);
+  }, [filters, wakeupReloadTick, markOnline, markOfflineIfNotOnline, upsertListings]);
 
   // Ensure a target listing passed via /explore?listingId=... is always present & selected
   useEffect(() => {
