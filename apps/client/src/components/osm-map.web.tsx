@@ -8,7 +8,6 @@ import { formatCategoryLabel, getCampusLabel, getSecondaryAddress } from '@/lib/
 import { formatPaisaToNpr } from '@/lib/money';
 
 import {
-  CARTO_RETINA_MAP_STYLE,
   OPENFREEMAP_VECTOR_STYLE,
   OSM_MAP_STYLE,
   type OsmMapProps,
@@ -32,7 +31,7 @@ export function OsmMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
-  const styleTierRef = useRef<0 | 1 | 2>(0);
+  const didFallbackRef = useRef(false);
   const lastFocusedTargetRef = useRef<string | null>(null);
   const lastOpenedPopupTargetRef = useRef<string | null>(null);
   const onSelectRef = useRef(onSelectListing);
@@ -61,7 +60,7 @@ export function OsmMap({
     const initialLat = targetLat ?? centerLat;
     const initialZoom = targetLat !== undefined && targetLng !== undefined ? targetZoom : zoom;
     lastFocusedTargetRef.current = targetKey;
-    styleTierRef.current = 0;
+    didFallbackRef.current = false;
 
     const map = new maplibregl.Map({
       container,
@@ -72,6 +71,33 @@ export function OsmMap({
       maxZoom: 20,
       pixelRatio: highDpiRatio,
       canvasContextAttributes: { antialias: true },
+    });
+
+    let styleLoaded = false;
+    let styleLoadTimeout: ReturnType<typeof setTimeout> | null = setTimeout(() => {
+      if (!styleLoaded) {
+        triggerFallback();
+      }
+    }, 6000);
+
+    const triggerFallback = () => {
+      if (didFallbackRef.current) {
+        return;
+      }
+      didFallbackRef.current = true;
+      if (styleLoadTimeout) {
+        clearTimeout(styleLoadTimeout);
+        styleLoadTimeout = null;
+      }
+      map.setStyle(OSM_MAP_STYLE);
+    };
+
+    map.once('style.load', () => {
+      styleLoaded = true;
+      if (styleLoadTimeout) {
+        clearTimeout(styleLoadTimeout);
+        styleLoadTimeout = null;
+      }
     });
 
     map.on('styleimagemissing', (event) => {
@@ -85,28 +111,30 @@ export function OsmMap({
     });
 
     map.on('error', (event) => {
+      if (didFallbackRef.current) {
+        return;
+      }
       const errObj = event as unknown as {
-        error?: { status?: number; message?: string };
-        sourceId?: string;
+        error?: { name?: string; status?: number; message?: string };
       };
+      const errName = errObj.error?.name ?? '';
       const status = errObj.error?.status ?? 0;
       const message = errObj.error?.message ?? '';
-      const isStyleOrTileError =
-        status >= 400 ||
-        Boolean(errObj.sourceId) ||
-        !map.isStyleLoaded() ||
-        /style|sprite|glyph|tile|fetch|network|load/i.test(message);
 
-      if (!isStyleOrTileError) {
+      // Ignore transient aborted requests from rapid pan/zoom
+      if (errName === 'AbortError' || message.toLowerCase().includes('aborted')) {
+        return;
+      }
+      // Ignore non-fatal missing sprite/icon warnings
+      if (/sprite|image .* not found|could not load image/i.test(message) && status < 400) {
         return;
       }
 
-      if (styleTierRef.current === 0) {
-        styleTierRef.current = 1;
-        map.setStyle(CARTO_RETINA_MAP_STYLE);
-      } else if (styleTierRef.current === 1) {
-        styleTierRef.current = 2;
-        map.setStyle(OSM_MAP_STYLE);
+      if (
+        status >= 400 ||
+        (!styleLoaded && /style|failed to fetch|network/i.test(message))
+      ) {
+        triggerFallback();
       }
     });
 
@@ -114,6 +142,10 @@ export function OsmMap({
     mapRef.current = map;
 
     return () => {
+      if (styleLoadTimeout) {
+        clearTimeout(styleLoadTimeout);
+        styleLoadTimeout = null;
+      }
       markersRef.current.forEach((marker) => marker.remove());
       markersRef.current = [];
       map.remove();

@@ -6,7 +6,6 @@ import { getCampusLabel } from '@/lib/listings';
 import { formatPaisaToNpr } from '@/lib/money';
 
 import {
-  CARTO_RETINA_MAP_STYLE,
   OPENFREEMAP_VECTOR_STYLE,
   OSM_MAP_STYLE,
   type OsmMapProps,
@@ -67,13 +66,8 @@ export function OsmMap({
     cameraRef.current?.zoomTo(nextZoom, { duration: 220 });
   }
 
-  const [styleTier, setStyleTier] = useState<0 | 1 | 2>(0);
-  const activeMapStyle =
-    styleTier === 0
-      ? OPENFREEMAP_VECTOR_STYLE
-      : styleTier === 1
-        ? CARTO_RETINA_MAP_STYLE
-        : OSM_MAP_STYLE;
+  const [didFallback, setDidFallback] = useState(false);
+  const activeMapStyle = didFallback ? OSM_MAP_STYLE : OPENFREEMAP_VECTOR_STYLE;
 
   const mapHeight = height ?? Math.max(380, windowHeight - 230);
 
@@ -98,7 +92,7 @@ export function OsmMap({
         doubleTapZoom={true}
         doubleTapHoldZoom={true}
         onDidFailLoadingMap={() => {
-          setStyleTier((prev) => (prev < 2 ? ((prev + 1) as 0 | 1 | 2) : prev));
+          setDidFallback(true);
         }}
         onRegionDidChange={(event) => {
           const regionZoom = event.nativeEvent?.zoom;
