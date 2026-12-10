@@ -381,7 +381,7 @@ export default function HomeScreen() {
             </View>
           </View>
 
-          <InstallAppBanner />
+          {Platform.OS === 'web' && <InstallAppBanner />}
 
           {/* Category Segmented Control & Saved Shortlist Toggle */}
           <View

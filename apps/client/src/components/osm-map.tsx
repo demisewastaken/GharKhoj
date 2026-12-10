@@ -57,7 +57,7 @@ export function OsmMap({
   }, [targetKey, targetLat, targetLng, targetZoom]);
 
   function handleZoomStep(delta: number) {
-    const nextZoom = Math.min(19, Math.max(6, currentZoomRef.current + delta));
+    const nextZoom = Math.min(19, Math.max(2, currentZoomRef.current + delta));
     currentZoomRef.current = nextZoom;
     cameraRef.current?.zoomTo(nextZoom, { duration: 220 });
   }
@@ -78,7 +78,7 @@ export function OsmMap({
         position: 'relative',
       }}>
       <Map
-        mapStyle={OSM_MAP_STYLE}
+        mapStyle={JSON.stringify(OSM_MAP_STYLE)}
         style={{ flex: 1 }}
         dragPan={true}
         touchZoom={true}
@@ -96,7 +96,7 @@ export function OsmMap({
             center: initialCenterRef.current,
             zoom: initialZoom,
           }}
-          minZoom={6}
+          minZoom={2}
           maxZoom={19}
         />
         {listings.map((item) => {

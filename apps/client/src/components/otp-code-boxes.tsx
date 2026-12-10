@@ -1,5 +1,5 @@
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
-import { TextInput, type TextInputKeyPressEvent, View } from 'react-native';
+import { Platform, TextInput, type TextInputKeyPressEvent, View } from 'react-native';
 
 interface OtpCodeBoxesProps {
   value: string;
@@ -9,6 +9,7 @@ interface OtpCodeBoxesProps {
 }
 
 const OTP_LENGTH = 6;
+const ANDROID_EMPTY_SENTINEL = '\u200B';
 
 function toSlots(code: string): string[] {
   const digits = code.replace(/\D/g, '').slice(0, OTP_LENGTH);
@@ -28,6 +29,7 @@ export function OtpCodeBoxes({
   const inputsRef = useRef<Array<ComponentRef<typeof TextInput> | null>>([]);
   const [slots, setSlots] = useState<string[]>(() => toSlots(value));
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
+  const lastStepBackRef = useRef<{ index: number; at: number }>({ index: -1, at: 0 });
 
   useEffect(() => {
     const joined = slots.join('');
@@ -52,11 +54,35 @@ export function OtpCodeBoxes({
     }
   }
 
+  function stepBackFromEmptyBox(index: number) {
+    if (index <= 0) {
+      return;
+    }
+    const now = Date.now();
+    if (
+      lastStepBackRef.current.index === index &&
+      now - lastStepBackRef.current.at < 80
+    ) {
+      return;
+    }
+    lastStepBackRef.current = { index, at: now };
+    const next = [...slots];
+    next[index - 1] = '';
+    commitSlots(next, false);
+    inputsRef.current[index - 1]?.focus();
+  }
+
   function handleChangeText(index: number, rawText: string) {
     const cleaned = rawText.replace(/\D/g, '');
 
-    // Handle clearing current digit
+    // Handle Backspace / clearing current digit (including Android sentinel deletion on empty box)
     if (cleaned.length === 0) {
+      if (!slots[index]) {
+        if (Platform.OS === 'android' && rawText === '') {
+          stepBackFromEmptyBox(index);
+        }
+        return;
+      }
       const next = [...slots];
       next[index] = '';
       commitSlots(next, false);
@@ -106,10 +132,7 @@ export function OtpCodeBoxes({
     }
 
     if (!slots[index] && index > 0) {
-      const next = [...slots];
-      next[index - 1] = '';
-      commitSlots(next, false);
-      inputsRef.current[index - 1]?.focus();
+      stepBackFromEmptyBox(index);
     }
   }
 
@@ -124,6 +147,8 @@ export function OtpCodeBoxes({
       }}>
       {slots.map((digit, index) => {
         const isFocused = focusedIndex === index;
+        const androidDisplayValue =
+          Platform.OS === 'android' ? digit || ANDROID_EMPTY_SENTINEL : digit;
         return (
           <TextInput
             key={`otp-box-${index}`}
@@ -131,7 +156,10 @@ export function OtpCodeBoxes({
               inputsRef.current[index] = el;
             }}
             editable={!disabled}
-            value={digit}
+            value={androidDisplayValue}
+            selection={
+              Platform.OS === 'android' && !digit ? { start: 1, end: 1 } : undefined
+            }
             onChangeText={(text) => handleChangeText(index, text)}
             onKeyPress={(e) => handleKeyPress(index, e)}
             onFocus={() => setFocusedIndex(index)}
@@ -139,7 +167,7 @@ export function OtpCodeBoxes({
             keyboardType="number-pad"
             textContentType={index === 0 ? 'oneTimeCode' : 'none'}
             autoComplete={index === 0 ? 'one-time-code' : 'off'}
-            selectTextOnFocus
+            selectTextOnFocus={Platform.OS !== 'android' || Boolean(digit)}
             accessibilityLabel={`OTP digit ${index + 1}`}
             style={{
               flex: 1,

@@ -51,6 +51,8 @@ export function ServerWakeupOverlay() {
   const progressAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    let active = true;
+
     if (shouldShow) {
       setIsMounted(true);
       Animated.timing(fadeAnim, {
@@ -59,23 +61,37 @@ export function ServerWakeupOverlay() {
         easing: Easing.out(Easing.cubic),
         useNativeDriver: USE_NATIVE_DRIVER,
       }).start();
-      return;
+      return () => {
+        active = false;
+      };
     }
 
     if (!isMounted) {
       return;
     }
 
+    const fallbackUnmount = setTimeout(() => {
+      if (active) {
+        setIsMounted(false);
+      }
+    }, 300);
+
     Animated.timing(fadeAnim, {
       toValue: 0,
       duration: 260,
       easing: Easing.in(Easing.cubic),
       useNativeDriver: USE_NATIVE_DRIVER,
-    }).start(({ finished }) => {
-      if (finished) {
+    }).start(() => {
+      clearTimeout(fallbackUnmount);
+      if (active) {
         setIsMounted(false);
       }
     });
+
+    return () => {
+      active = false;
+      clearTimeout(fallbackUnmount);
+    };
   }, [shouldShow, isMounted, fadeAnim]);
 
   useEffect(() => {
