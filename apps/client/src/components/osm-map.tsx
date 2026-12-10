@@ -1,15 +1,11 @@
 import { Camera, type CameraRef, Map, Marker } from '@maplibre/maplibre-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 
 import { getCampusLabel } from '@/lib/listings';
 import { formatPaisaToNpr } from '@/lib/money';
 
-import {
-  OPENFREEMAP_VECTOR_STYLE,
-  OSM_MAP_STYLE,
-  type OsmMapProps,
-} from './osm-map.types';
+import { OSM_MAP_STYLE, type OsmMapProps } from './osm-map.types';
 
 export function OsmMap({
   listings,
@@ -61,13 +57,10 @@ export function OsmMap({
   }, [targetKey, targetLat, targetLng, targetZoom]);
 
   function handleZoomStep(delta: number) {
-    const nextZoom = Math.min(18, Math.max(6, currentZoomRef.current + delta));
+    const nextZoom = Math.min(19, Math.max(6, currentZoomRef.current + delta));
     currentZoomRef.current = nextZoom;
     cameraRef.current?.zoomTo(nextZoom, { duration: 220 });
   }
-
-  const [didFallback, setDidFallback] = useState(false);
-  const activeMapStyle = didFallback ? OSM_MAP_STYLE : OPENFREEMAP_VECTOR_STYLE;
 
   const mapHeight = height ?? Math.max(380, windowHeight - 230);
 
@@ -85,15 +78,12 @@ export function OsmMap({
         position: 'relative',
       }}>
       <Map
-        mapStyle={activeMapStyle}
+        mapStyle={OSM_MAP_STYLE}
         style={{ flex: 1 }}
         dragPan={true}
         touchZoom={true}
         doubleTapZoom={true}
         doubleTapHoldZoom={true}
-        onDidFailLoadingMap={() => {
-          setDidFallback(true);
-        }}
         onRegionDidChange={(event) => {
           const regionZoom = event.nativeEvent?.zoom;
           if (typeof regionZoom === 'number' && Number.isFinite(regionZoom)) {
@@ -107,7 +97,7 @@ export function OsmMap({
             zoom: initialZoom,
           }}
           minZoom={6}
-          maxZoom={20}
+          maxZoom={19}
         />
         {listings.map((item) => {
           const isFocused = item.id === focusedListingId;

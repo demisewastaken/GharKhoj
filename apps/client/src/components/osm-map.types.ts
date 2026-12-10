@@ -22,8 +22,6 @@ export interface OsmMapProps {
 /**
  * Standard OpenStreetMap raster tiles (no Web Worker required in Metro bundles).
  */
-export const OPENFREEMAP_VECTOR_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
-
 export const OSM_MAP_STYLE = {
   version: 8 as const,
   sources: {
@@ -32,6 +30,7 @@ export const OSM_MAP_STYLE = {
       tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
       tileSize: 256,
       attribution: '© OpenStreetMap contributors',
+      maxzoom: 19,
     },
   },
   layers: [

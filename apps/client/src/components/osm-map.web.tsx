@@ -7,11 +7,7 @@ import { useWindowDimensions, View } from 'react-native';
 import { formatCategoryLabel, getCampusLabel, getSecondaryAddress } from '@/lib/listings';
 import { formatPaisaToNpr } from '@/lib/money';
 
-import {
-  OPENFREEMAP_VECTOR_STYLE,
-  OSM_MAP_STYLE,
-  type OsmMapProps,
-} from './osm-map.types';
+import { OSM_MAP_STYLE, type OsmMapProps } from './osm-map.types';
 
 export function OsmMap({
   listings,
@@ -31,7 +27,6 @@ export function OsmMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
-  const didFallbackRef = useRef(false);
   const lastFocusedTargetRef = useRef<string | null>(null);
   const lastOpenedPopupTargetRef = useRef<string | null>(null);
   const onSelectRef = useRef(onSelectListing);
@@ -60,92 +55,22 @@ export function OsmMap({
     const initialLat = targetLat ?? centerLat;
     const initialZoom = targetLat !== undefined && targetLng !== undefined ? targetZoom : zoom;
     lastFocusedTargetRef.current = targetKey;
-    didFallbackRef.current = false;
 
     const map = new maplibregl.Map({
       container,
-      style: OPENFREEMAP_VECTOR_STYLE,
+      style: OSM_MAP_STYLE as unknown as maplibregl.StyleSpecification,
       center: [initialLng, initialLat],
       zoom: initialZoom,
       minZoom: 6,
-      maxZoom: 20,
+      maxZoom: 19,
       pixelRatio: highDpiRatio,
       canvasContextAttributes: { antialias: true },
-    });
-
-    let styleLoaded = false;
-    let styleLoadTimeout: ReturnType<typeof setTimeout> | null = setTimeout(() => {
-      if (!styleLoaded) {
-        triggerFallback();
-      }
-    }, 6000);
-
-    const triggerFallback = () => {
-      if (didFallbackRef.current) {
-        return;
-      }
-      didFallbackRef.current = true;
-      if (styleLoadTimeout) {
-        clearTimeout(styleLoadTimeout);
-        styleLoadTimeout = null;
-      }
-      map.setStyle(OSM_MAP_STYLE);
-    };
-
-    map.once('style.load', () => {
-      styleLoaded = true;
-      if (styleLoadTimeout) {
-        clearTimeout(styleLoadTimeout);
-        styleLoadTimeout = null;
-      }
-    });
-
-    map.on('styleimagemissing', (event) => {
-      if (event.id && !map.hasImage(event.id)) {
-        map.addImage(event.id, {
-          width: 1,
-          height: 1,
-          data: new Uint8Array([0, 0, 0, 0]),
-        });
-      }
-    });
-
-    map.on('error', (event) => {
-      if (didFallbackRef.current) {
-        return;
-      }
-      const errObj = event as unknown as {
-        error?: { name?: string; status?: number; message?: string };
-      };
-      const errName = errObj.error?.name ?? '';
-      const status = errObj.error?.status ?? 0;
-      const message = errObj.error?.message ?? '';
-
-      // Ignore transient aborted requests from rapid pan/zoom
-      if (errName === 'AbortError' || message.toLowerCase().includes('aborted')) {
-        return;
-      }
-      // Ignore non-fatal missing sprite/icon warnings
-      if (/sprite|image .* not found|could not load image/i.test(message) && status < 400) {
-        return;
-      }
-
-      if (
-        status >= 400 ||
-        (!styleLoaded && /style|failed to fetch|network/i.test(message))
-      ) {
-        triggerFallback();
-      }
     });
 
     map.addControl(new maplibregl.NavigationControl(), 'top-right');
     mapRef.current = map;
 
     return () => {
-      if (styleLoadTimeout) {
-        clearTimeout(styleLoadTimeout);
-        styleLoadTimeout = null;
-      }
       markersRef.current.forEach((marker) => marker.remove());
       markersRef.current = [];
       map.remove();
