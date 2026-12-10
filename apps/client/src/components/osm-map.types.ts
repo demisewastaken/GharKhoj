@@ -22,6 +22,33 @@ export interface OsmMapProps {
 /**
  * Standard OpenStreetMap raster tiles (no Web Worker required in Metro bundles).
  */
+export const OPENFREEMAP_VECTOR_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
+
+export const CARTO_RETINA_MAP_STYLE = {
+  version: 8 as const,
+  sources: {
+    carto: {
+      type: 'raster' as const,
+      tiles: [
+        'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
+        'https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
+        'https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
+      ],
+      tileSize: 256,
+      attribution: '© OpenStreetMap contributors © CARTO',
+    },
+  },
+  layers: [
+    {
+      id: 'carto-retina-tiles',
+      type: 'raster' as const,
+      source: 'carto',
+      minzoom: 0,
+      maxzoom: 20,
+    },
+  ],
+};
+
 export const OSM_MAP_STYLE = {
   version: 8 as const,
   sources: {

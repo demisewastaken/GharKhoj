@@ -148,6 +148,17 @@ export async function buildApp(env: AppEnv, options: BuildAppOptions = {}): Prom
     nodeEnv: env.NODE_ENV,
   });
 
+  const otpCleanupInterval = setInterval(() => {
+    void otpService.purgeExpiredOtps().catch(() => {
+      // Non-fatal periodic cleanup of expired OTP rows
+    });
+  }, 60_000);
+  otpCleanupInterval.unref();
+
+  app.addHook('onClose', async () => {
+    clearInterval(otpCleanupInterval);
+  });
+
   await app.register(createHealthRoute(db));
   await app.register(
     createAuthRoutes({

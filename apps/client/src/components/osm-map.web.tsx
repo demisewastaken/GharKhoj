@@ -7,7 +7,12 @@ import { useWindowDimensions, View } from 'react-native';
 import { formatCategoryLabel, getCampusLabel, getSecondaryAddress } from '@/lib/listings';
 import { formatPaisaToNpr } from '@/lib/money';
 
-import { OSM_MAP_STYLE, type OsmMapProps } from './osm-map.types';
+import {
+  CARTO_RETINA_MAP_STYLE,
+  OPENFREEMAP_VECTOR_STYLE,
+  OSM_MAP_STYLE,
+  type OsmMapProps,
+} from './osm-map.types';
 
 export function OsmMap({
   listings,
@@ -27,6 +32,7 @@ export function OsmMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
+  const styleTierRef = useRef<0 | 1 | 2>(0);
   const lastFocusedTargetRef = useRef<string | null>(null);
   const lastOpenedPopupTargetRef = useRef<string | null>(null);
   const onSelectRef = useRef(onSelectListing);
@@ -49,21 +55,59 @@ export function OsmMap({
     }
 
     const highDpiRatio =
-      typeof window !== 'undefined' ? Math.max(window.devicePixelRatio || 1, 2) : 2;
+      typeof window !== 'undefined' ? window.devicePixelRatio || 2 : 2;
 
     const initialLng = targetLng ?? centerLng;
     const initialLat = targetLat ?? centerLat;
     const initialZoom = targetLat !== undefined && targetLng !== undefined ? targetZoom : zoom;
     lastFocusedTargetRef.current = targetKey;
+    styleTierRef.current = 0;
 
     const map = new maplibregl.Map({
       container,
-      style: OSM_MAP_STYLE,
+      style: OPENFREEMAP_VECTOR_STYLE,
       center: [initialLng, initialLat],
       zoom: initialZoom,
       minZoom: 6,
-      maxZoom: 18,
+      maxZoom: 20,
       pixelRatio: highDpiRatio,
+      canvasContextAttributes: { antialias: true },
+    });
+
+    map.on('styleimagemissing', (event) => {
+      if (event.id && !map.hasImage(event.id)) {
+        map.addImage(event.id, {
+          width: 1,
+          height: 1,
+          data: new Uint8Array([0, 0, 0, 0]),
+        });
+      }
+    });
+
+    map.on('error', (event) => {
+      const errObj = event as unknown as {
+        error?: { status?: number; message?: string };
+        sourceId?: string;
+      };
+      const status = errObj.error?.status ?? 0;
+      const message = errObj.error?.message ?? '';
+      const isStyleOrTileError =
+        status >= 400 ||
+        Boolean(errObj.sourceId) ||
+        !map.isStyleLoaded() ||
+        /style|sprite|glyph|tile|fetch|network|load/i.test(message);
+
+      if (!isStyleOrTileError) {
+        return;
+      }
+
+      if (styleTierRef.current === 0) {
+        styleTierRef.current = 1;
+        map.setStyle(CARTO_RETINA_MAP_STYLE);
+      } else if (styleTierRef.current === 1) {
+        styleTierRef.current = 2;
+        map.setStyle(OSM_MAP_STYLE);
+      }
     });
 
     map.addControl(new maplibregl.NavigationControl(), 'top-right');
@@ -140,9 +184,30 @@ export function OsmMap({
         focusAfterOpen: false,
       }).setDOMContent(popupNode);
 
+      const badgeEl = document.createElement('button');
+      badgeEl.type = 'button';
+      badgeEl.style.display = 'inline-flex';
+      badgeEl.style.alignItems = 'center';
+      badgeEl.style.gap = '6px';
+      badgeEl.style.padding = '5px 10px';
+      badgeEl.style.borderRadius = '9999px';
+      badgeEl.style.backgroundColor = isFocused ? '#7A1021' : '#A71930';
+      badgeEl.style.border = isFocused ? '2px solid #1F1A1A' : '2px solid #FFFFFF';
+      badgeEl.style.color = '#FFFFFF';
+      badgeEl.style.fontFamily = 'sans-serif';
+      badgeEl.style.fontSize = '12px';
+      badgeEl.style.fontWeight = '700';
+      badgeEl.style.lineHeight = '1.15';
+      badgeEl.style.whiteSpace = 'nowrap';
+      badgeEl.style.boxShadow = isFocused
+        ? '0 4px 12px rgba(167, 25, 48, 0.45)'
+        : '0 2px 8px rgba(31, 26, 26, 0.25)';
+      badgeEl.style.cursor = 'pointer';
+      badgeEl.textContent = `${formatPaisaToNpr(item.rentPaisa)}/mo`;
+
       const marker = new maplibregl.Marker({
-        color: '#A71930',
-        scale: isFocused ? 1.25 : 1,
+        element: badgeEl,
+        anchor: 'bottom',
       })
         .setLngLat([item.longitude, item.latitude])
         .setPopup(popup)
@@ -153,7 +218,6 @@ export function OsmMap({
       });
 
       if (isFocused) {
-        marker.getElement().style.filter = 'drop-shadow(0 0 6px rgba(167, 25, 48, 0.65))';
         if (lastOpenedPopupTargetRef.current !== item.id) {
           lastOpenedPopupTargetRef.current = item.id;
           marker.togglePopup();

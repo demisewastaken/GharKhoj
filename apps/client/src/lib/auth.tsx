@@ -25,12 +25,14 @@ export interface RequestOtpResult {
 export class OtpRequestError extends Error {
   status: number;
   retryAfterSeconds?: number;
+  code?: string;
 
-  constructor(message: string, status: number, retryAfterSeconds?: number) {
+  constructor(message: string, status: number, retryAfterSeconds?: number, code?: string) {
     super(message);
     this.name = 'OtpRequestError';
     this.status = status;
     this.retryAfterSeconds = retryAfterSeconds;
+    this.code = code;
   }
 }
 
@@ -174,10 +176,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       token?: string;
       user?: AuthUserProfile;
       error?: string;
+      code?: string;
       message?: string;
     };
     if (!response.ok || !body.token || !body.user) {
-      throw new Error(body.message ?? body.error ?? `OTP verification failed (${response.status})`);
+      throw new OtpRequestError(
+        body.message ?? body.error ?? `OTP verification failed (${response.status})`,
+        response.status,
+        undefined,
+        body.code,
+      );
     }
 
     await Promise.all([

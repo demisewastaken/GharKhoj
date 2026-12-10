@@ -1,11 +1,16 @@
 import { Camera, type CameraRef, Map, Marker } from '@maplibre/maplibre-react-native';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 
 import { getCampusLabel } from '@/lib/listings';
 import { formatPaisaToNpr } from '@/lib/money';
 
-import { OSM_MAP_STYLE, type OsmMapProps } from './osm-map.types';
+import {
+  CARTO_RETINA_MAP_STYLE,
+  OPENFREEMAP_VECTOR_STYLE,
+  OSM_MAP_STYLE,
+  type OsmMapProps,
+} from './osm-map.types';
 
 export function OsmMap({
   listings,
@@ -62,6 +67,14 @@ export function OsmMap({
     cameraRef.current?.zoomTo(nextZoom, { duration: 220 });
   }
 
+  const [styleTier, setStyleTier] = useState<0 | 1 | 2>(0);
+  const activeMapStyle =
+    styleTier === 0
+      ? OPENFREEMAP_VECTOR_STYLE
+      : styleTier === 1
+        ? CARTO_RETINA_MAP_STYLE
+        : OSM_MAP_STYLE;
+
   const mapHeight = height ?? Math.max(380, windowHeight - 230);
 
   return (
@@ -78,12 +91,15 @@ export function OsmMap({
         position: 'relative',
       }}>
       <Map
-        mapStyle={OSM_MAP_STYLE}
+        mapStyle={activeMapStyle}
         style={{ flex: 1 }}
         dragPan={true}
         touchZoom={true}
         doubleTapZoom={true}
         doubleTapHoldZoom={true}
+        onDidFailLoadingMap={() => {
+          setStyleTier((prev) => (prev < 2 ? ((prev + 1) as 0 | 1 | 2) : prev));
+        }}
         onRegionDidChange={(event) => {
           const regionZoom = event.nativeEvent?.zoom;
           if (typeof regionZoom === 'number' && Number.isFinite(regionZoom)) {
@@ -97,7 +113,7 @@ export function OsmMap({
             zoom: initialZoom,
           }}
           minZoom={6}
-          maxZoom={18}
+          maxZoom={20}
         />
         {listings.map((item) => {
           const isFocused = item.id === focusedListingId;
@@ -126,10 +142,10 @@ export function OsmMap({
                   borderRadius: 999,
                   paddingHorizontal: 10,
                   paddingVertical: 5,
-                  backgroundColor: '#A71930',
-                  borderWidth: isFocused ? 2 : 1,
-                  borderColor: isFocused ? '#242424' : '#FFFFFF',
-                  elevation: 3,
+                  backgroundColor: isFocused ? '#7A1021' : '#A71930',
+                  borderWidth: 2,
+                  borderColor: isFocused ? '#1F1A1A' : '#FFFFFF',
+                  elevation: 4,
                 }}>
                 <View
                   style={{
@@ -141,9 +157,9 @@ export function OsmMap({
                 />
                 <View>
                   <Text style={{ fontSize: 12, fontWeight: '700', color: '#FFFFFF' }}>
-                    {formatPaisaToNpr(item.rentPaisa)}
+                    {formatPaisaToNpr(item.rentPaisa)}/mo
                   </Text>
-                  <Text style={{ fontSize: 10, color: '#FCEBED' }}>
+                  <Text style={{ fontSize: 10, fontWeight: '600', color: '#FCEBED' }}>
                     {item.maskedPhone}
                     {item.estimatedWalkMinutes && campusLabel
                       ? ` · ~${item.estimatedWalkMinutes}m`

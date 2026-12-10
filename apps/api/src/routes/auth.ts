@@ -27,6 +27,7 @@ const OTP_COOLDOWN_SECONDS = 60;
 
 const ErrorResponseSchema = z.object({
   error: z.string(),
+  code: z.string().optional(),
   message: z.string().optional(),
   retryAfterSeconds: z.number().int().positive().optional(),
 });
@@ -189,7 +190,9 @@ export function createAuthRoutes(deps: AuthRoutesDeps): FastifyPluginAsync {
           body: VerifyOtpBodySchema,
           response: {
             200: VerifyOtpResponseSchema,
+            400: ErrorResponseSchema,
             401: ErrorResponseSchema,
+            410: ErrorResponseSchema,
             429: ErrorResponseSchema,
           },
         },
@@ -211,10 +214,20 @@ export function createAuthRoutes(deps: AuthRoutesDeps): FastifyPluginAsync {
           };
         } catch (err) {
           if (err instanceof OtpVerificationError) {
+            const payload = {
+              error: err.message,
+              ...(err.code ? { code: err.code } : {}),
+            };
             if (err.statusCode === 429) {
-              return reply.code(429).send({ error: err.message });
+              return reply.code(429).send(payload);
             }
-            return reply.code(401).send({ error: err.message });
+            if (err.statusCode === 410) {
+              return reply.code(410).send(payload);
+            }
+            if (err.statusCode === 400) {
+              return reply.code(400).send(payload);
+            }
+            return reply.code(401).send(payload);
           }
           throw err;
         }

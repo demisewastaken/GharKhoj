@@ -45,7 +45,8 @@ const MAX_OTP_ATTEMPTS = 5;
 export class OtpVerificationError extends Error {
   constructor(
     message: string,
-    public readonly statusCode: 400 | 401 | 429,
+    public readonly statusCode: 400 | 401 | 410 | 429,
+    public readonly code?: string,
   ) {
     super(message);
   }
@@ -73,6 +74,11 @@ export class OtpService {
     return crypto.timingSafeEqual(bufA, bufB);
   }
 
+  async purgeExpiredOtps(): Promise<number> {
+    const result = await this.db.query(`DELETE FROM otp_codes WHERE expires_at <= NOW()`);
+    return result.rowCount ?? 0;
+  }
+
   async requestOtp(phoneE164: string): Promise<OtpDispatchResult> {
     const configuredDemoOtp = process.env.DEMO_OTP_CODE?.trim();
     const token = this.config.whatsappAccessToken?.trim();
@@ -86,10 +92,7 @@ export class OtpService {
     const codeHash = this.hashCode(phoneE164, code);
     const expiresAt = new Date(Date.now() + OTP_TTL_SECONDS * 1000);
 
-    await this.db.query(
-      `DELETE FROM otp_codes WHERE phone_e164 = $1 AND expires_at < NOW()`,
-      [phoneE164],
-    );
+    await this.purgeExpiredOtps();
 
     await this.db.query(
       `INSERT INTO otp_codes (phone_e164, code_hash, expires_at)
@@ -181,8 +184,13 @@ export class OtpService {
     }
 
     const expiresAtMs = new Date(latest.expires_at).getTime();
-    if (Date.now() > expiresAtMs) {
-      throw new OtpVerificationError('OTP has expired. Request a new code.', 401);
+    if (Date.now() >= expiresAtMs) {
+      await this.purgeExpiredOtps();
+      throw new OtpVerificationError(
+        'OTP expired. Please request a new code.',
+        410,
+        'OTP_EXPIRED',
+      );
     }
 
     if (latest.attempts >= MAX_OTP_ATTEMPTS) {

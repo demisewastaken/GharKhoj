@@ -130,6 +130,13 @@ class InMemoryDb implements QueryableDb {
       return { rows: [], rowCount: 1, command: 'DELETE', oid: 0, fields: [] };
     }
 
+    if (sql === 'DELETE FROM otp_codes WHERE expires_at <= NOW()') {
+      const now = Date.now();
+      const before = this.otps.length;
+      this.otps = this.otps.filter((o) => o.expires_at.getTime() > now);
+      return { rows: [], rowCount: before - this.otps.length, command: 'DELETE', oid: 0, fields: [] };
+    }
+
     if (sql.startsWith('DELETE FROM otp_codes WHERE phone_e164 = $1 AND expires_at < NOW()')) {
       const [phone] = values as [string];
       const now = Date.now();
@@ -179,6 +186,13 @@ class InMemoryDb implements QueryableDb {
       const row = this.otps.find((o) => o.id === id);
       if (row) row.attempts += 1;
       return { rows: [], rowCount: row ? 1 : 0, command: 'UPDATE', oid: 0, fields: [] };
+    }
+
+    if (sql.startsWith('DELETE FROM otp_codes WHERE id = $1')) {
+      const [id] = values as [string];
+      const before = this.otps.length;
+      this.otps = this.otps.filter((o) => o.id !== id);
+      return { rows: [], rowCount: before - this.otps.length, command: 'DELETE', oid: 0, fields: [] };
     }
 
     if (sql.startsWith('DELETE FROM otp_codes')) {
@@ -1989,6 +2003,64 @@ test('Nepal Rental Essentials persist on create/patch and filter accurately in G
     assert.equal(patchHostel.json().waterSupply, 'tanker');
     assert.equal(patchHostel.json().hasInverter, true);
     assert.equal(patchHostel.json().curfewTime, '10:30 PM');
+  } finally {
+    await app.close();
+    await rm(uploadDir, { recursive: true, force: true });
+  }
+});
+
+test('Expired OTP returns 410 OTP_EXPIRED and purges the expired row', async () => {
+  const uploadDir = await mkdtemp(path.join(os.tmpdir(), 'gharkhoj-otp-expiry-'));
+  const db = new InMemoryDb();
+  const testEnv: AppEnv = {
+    NODE_ENV: 'test',
+    HOST: '127.0.0.1',
+    PORT: 0,
+    DATABASE_URL: 'postgres://localhost/test',
+    DATABASE_SSL: 'false',
+    JWT_SECRET: 'test-secret-minimum-16-chars',
+    CORS_ORIGINS: 'http://localhost:8081',
+    WHATSAPP_ACCESS_TOKEN: '',
+    WHATSAPP_PHONE_NUMBER_ID: '',
+    WHATSAPP_OTP_TEMPLATE: 'authentication',
+    UPLOAD_DIR: uploadDir,
+    S3_BUCKET: '',
+    S3_ENDPOINT: '',
+    S3_REGION: 'auto',
+    S3_ACCESS_KEY_ID: '',
+    S3_SECRET_ACCESS_KEY: '',
+    S3_PUBLIC_BASE_URL: '',
+  };
+  const { app } = await buildApp(testEnv, {
+    db,
+    otpRateLimiter: new SlidingWindowRateLimiter(5, 60_000),
+  });
+
+  try {
+    const reqRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/request-otp',
+      payload: { phoneE164: '+9779812340000' },
+    });
+    assert.equal(reqRes.statusCode, 200, reqRes.body);
+    const code = (reqRes.json().devOtp ?? reqRes.json().demoOtp) as string;
+    assert.equal(db.otps.length, 1);
+
+    // Expire the stored OTP row
+    db.otps[0]!.expires_at = new Date(Date.now() - 1000);
+
+    const verifyRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/verify-otp',
+      payload: {
+        phoneE164: '+9779812340000',
+        code,
+      },
+    });
+    assert.equal(verifyRes.statusCode, 410, verifyRes.body);
+    assert.equal(verifyRes.json().code, 'OTP_EXPIRED');
+    assert.match(verifyRes.json().error, /expired/i);
+    assert.equal(db.otps.length, 0);
   } finally {
     await app.close();
     await rm(uploadDir, { recursive: true, force: true });

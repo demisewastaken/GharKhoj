@@ -41,6 +41,13 @@ function normalizeNepaliPhone(raw: string): string {
   return cleaned;
 }
 
+function formatCountdownMmSs(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
 function getProfileInitials(fullName?: string | null): string {
   const trimmed = fullName?.trim();
   if (!trimmed) {
@@ -203,6 +210,8 @@ export default function LoginScreen() {
   const [savingName, setSavingName] = useState(false);
   const [profileNotice, setProfileNotice] = useState<string | null>(null);
   const [otpSent, setOtpSent] = useState(false);
+  const [otpExpiresAt, setOtpExpiresAt] = useState<number | null>(null);
+  const [otpRemainingSeconds, setOtpRemainingSeconds] = useState(0);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [sandboxOtpNotice, setSandboxOtpNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -233,6 +242,26 @@ export default function LoginScreen() {
     };
   }, [token, user, upsertListings]);
 
+  const isOtpExpired = otpSent && otpExpiresAt !== null && otpRemainingSeconds <= 0;
+
+  useEffect(() => {
+    if (!otpSent || otpExpiresAt === null) {
+      return;
+    }
+    const updateRemaining = () => {
+      const remaining = Math.max(0, Math.ceil((otpExpiresAt - Date.now()) / 1000));
+      setOtpRemainingSeconds(remaining);
+      if (remaining <= 0) {
+        setOtpCode('');
+        setSandboxOtpNotice(null);
+        setCooldownSeconds(0);
+      }
+    };
+    updateRemaining();
+    const timer = setInterval(updateRemaining, 1000);
+    return () => clearInterval(timer);
+  }, [otpSent, otpExpiresAt]);
+
   useEffect(() => {
     if (cooldownSeconds <= 0) {
       return;
@@ -249,7 +278,7 @@ export default function LoginScreen() {
   }, [listingsById, user]);
 
   async function handleRequestOtp() {
-    if (busy || cooldownSeconds > 0) {
+    if (busy || (!isOtpExpired && cooldownSeconds > 0)) {
       return;
     }
     setError(null);
@@ -262,8 +291,12 @@ export default function LoginScreen() {
     setBusy(true);
     try {
       const result = await requestOtp(normalized);
+      const expiresSec = result.expiresInSeconds ?? 300;
       setPhoneInput(normalized);
+      setOtpCode('');
       setOtpSent(true);
+      setOtpExpiresAt(Date.now() + expiresSec * 1000);
+      setOtpRemainingSeconds(expiresSec);
       setCooldownSeconds(result.retryAfterSeconds ?? 60);
       if (result.deliveryMode === 'demo' && result.demoOtp) {
         setSandboxOtpNotice(`Sandbox OTP (WhatsApp API unconfigured): ${result.demoOtp}`);
@@ -285,6 +318,10 @@ export default function LoginScreen() {
 
   async function handleVerifyOtp() {
     setError(null);
+    if (isOtpExpired) {
+      setError('Your OTP has expired. Request a new code to continue.');
+      return;
+    }
     const normalized = normalizeNepaliPhone(phoneInput);
     if (!/^\d{6}$/.test(otpCode.trim())) {
       setError('Enter the 6-digit OTP code.');
@@ -295,11 +332,23 @@ export default function LoginScreen() {
     try {
       await verifyOtp(normalized, otpCode.trim(), fullName);
       setOtpCode('');
+      setOtpSent(false);
+      setOtpExpiresAt(null);
+      setOtpRemainingSeconds(0);
       setSandboxOtpNotice(null);
       setCooldownSeconds(0);
       router.push('/');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Invalid OTP code');
+      if (err instanceof OtpRequestError && (err.status === 410 || err.code === 'OTP_EXPIRED')) {
+        setOtpExpiresAt(Date.now());
+        setOtpRemainingSeconds(0);
+        setOtpCode('');
+        setSandboxOtpNotice(null);
+        setCooldownSeconds(0);
+        setError('Your OTP has expired. Request a new code to continue.');
+      } else {
+        setError(err instanceof Error ? err.message : 'Invalid OTP code');
+      }
     } finally {
       setBusy(false);
     }
@@ -359,7 +408,7 @@ export default function LoginScreen() {
     );
   }
 
-  const isSendDisabled = busy || cooldownSeconds > 0;
+  const isSendDisabled = busy || (!isOtpExpired && cooldownSeconds > 0);
   const scrollContentStyle = {
     alignItems: 'center' as const,
     paddingHorizontal: 14,
@@ -1153,19 +1202,64 @@ export default function LoginScreen() {
                     <OtpCodeBoxes
                       value={otpCode}
                       onChange={setOtpCode}
-                      disabled={busy}
+                      disabled={busy || isOtpExpired}
                     />
+                    {!isOtpExpired && otpExpiresAt !== null ? (
+                      <View
+                        style={{
+                          alignSelf: 'center',
+                          borderRadius: 999,
+                          borderWidth: 1,
+                          borderColor: otpRemainingSeconds < 60 ? '#FDE68A' : '#EADDDD',
+                          backgroundColor: otpRemainingSeconds < 60 ? '#FFFBEB' : '#FAF6F6',
+                          paddingHorizontal: 12,
+                          paddingVertical: 5,
+                        }}>
+                        <Text
+                          style={{
+                            fontSize: 12,
+                            fontWeight: '700',
+                            color: otpRemainingSeconds < 60 ? '#B45309' : '#5C5454',
+                          }}>
+                          {`Code expires in ${formatCountdownMmSs(otpRemainingSeconds)}`}
+                        </Text>
+                      </View>
+                    ) : null}
+                    {isOtpExpired ? (
+                      <View
+                        style={{
+                          borderRadius: 12,
+                          borderWidth: 1,
+                          borderColor: '#FECACA',
+                          backgroundColor: '#FEF2F2',
+                          padding: 12,
+                        }}>
+                        <Text
+                          style={{
+                            fontSize: 12,
+                            fontWeight: '600',
+                            color: '#B91C1C',
+                            textAlign: 'center',
+                          }}>
+                          Your OTP has expired. Request a new code to continue.
+                        </Text>
+                      </View>
+                    ) : null}
                   </View>
 
                   <Pressable
-                    disabled={busy}
+                    disabled={busy || isOtpExpired}
                     onPress={() => void handleVerifyOtp()}
                     style={{
                       minHeight: 44,
                       alignItems: 'center',
                       justifyContent: 'center',
                       borderRadius: 12,
-                      backgroundColor: busy ? '#881326' : '#A71930',
+                      backgroundColor: isOtpExpired
+                        ? '#D4A5AD'
+                        : busy
+                          ? '#881326'
+                          : '#A71930',
                       paddingVertical: 14,
                     }}>
                     <Text style={{ fontSize: 14, fontWeight: '700', color: '#FFFFFF' }}>
@@ -1181,14 +1275,27 @@ export default function LoginScreen() {
                       alignItems: 'center',
                       justifyContent: 'center',
                       borderRadius: 12,
-                      borderWidth: 1,
+                      borderWidth: isOtpExpired ? 0 : 1,
                       borderColor: cooldownSeconds > 0 ? '#F3D0D5' : '#EADDDD',
-                      backgroundColor: cooldownSeconds > 0 ? '#FCEBED' : '#FFFFFF',
+                      backgroundColor: isOtpExpired
+                        ? '#A71930'
+                        : cooldownSeconds > 0
+                          ? '#FCEBED'
+                          : '#FFFFFF',
                       paddingHorizontal: 16,
-                      paddingVertical: 8,
+                      paddingVertical: 10,
                     }}>
-                    <Text style={{ fontSize: 12, fontWeight: '600', color: '#A71930' }}>
-                      {cooldownSeconds > 0 ? `Resend OTP in ${cooldownSeconds}s` : 'Resend OTP'}
+                    <Text
+                      style={{
+                        fontSize: 13,
+                        fontWeight: '700',
+                        color: isOtpExpired ? '#FFFFFF' : '#A71930',
+                      }}>
+                      {isOtpExpired
+                        ? 'Request New OTP'
+                        : cooldownSeconds > 0
+                          ? `Resend OTP in ${cooldownSeconds}s`
+                          : 'Resend OTP'}
                     </Text>
                   </Pressable>
                 </View>
