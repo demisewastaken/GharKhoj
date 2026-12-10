@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -15,20 +15,30 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BrandLogoPlaceholder } from '@/components/brand-logo-placeholder';
 import { InstallAppBanner } from '@/components/install-app-banner';
+import { OtpCodeBoxes } from '@/components/otp-code-boxes';
 import { TempleSkylineBackdrop } from '@/components/temple-skyline-backdrop';
 import { OtpRequestError, useAuth } from '@/lib/auth';
+import { fetchMyListings } from '@/lib/listings';
+import { useListingsCache } from '@/lib/listings-cache';
+import { useSavedListings } from '@/lib/saved-listings';
 
 const NEPALI_PHONE_REGEX = /^\+9779[78]\d{8}$/;
 
 function normalizeNepaliPhone(raw: string): string {
-  const digits = raw.replace(/\s+/g, '');
-  if (digits.startsWith('+977')) {
-    return digits;
+  const cleaned = raw.trim().replace(/[\s()-]+/g, '');
+  if (cleaned.startsWith('00977')) {
+    return `+977${cleaned.slice(5)}`;
   }
-  if (/^9[78]\d{8}$/.test(digits)) {
-    return `+977${digits}`;
+  if (/^9779[78]\d{8}$/.test(cleaned)) {
+    return `+${cleaned}`;
   }
-  return digits;
+  if (/^09[78]\d{8}$/.test(cleaned)) {
+    return `+977${cleaned.slice(1)}`;
+  }
+  if (/^9[78]\d{8}$/.test(cleaned)) {
+    return `+977${cleaned}`;
+  }
+  return cleaned;
 }
 
 function getProfileInitials(fullName?: string | null): string {
@@ -45,17 +55,150 @@ function getProfileInitials(fullName?: string | null): string {
   return trimmed.slice(0, 2).toUpperCase();
 }
 
+function formatMemberSince(createdAt?: string): string {
+  if (!createdAt) {
+    return 'Member since 2026';
+  }
+  const parsed = new Date(createdAt);
+  if (Number.isNaN(parsed.getTime())) {
+    return 'Member since 2026';
+  }
+  const monthYear = parsed.toLocaleDateString('en-US', {
+    month: 'short',
+    year: 'numeric',
+  });
+  return `Member since ${monthYear}`;
+}
+
+function ActionRowIcon({ variant }: { variant: 'camera' | 'listings' | 'phone' | 'shield' | 'logout' | 'trash' }) {
+  if (variant === 'camera') {
+    return (
+      <View
+        style={{
+          width: 36,
+          height: 36,
+          borderRadius: 10,
+          backgroundColor: '#FCEBED',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}>
+        <Text style={{ fontSize: 16, fontWeight: '700', color: '#A71930' }}>+</Text>
+      </View>
+    );
+  }
+  if (variant === 'listings') {
+    return (
+      <View
+        style={{
+          width: 36,
+          height: 36,
+          borderRadius: 10,
+          backgroundColor: '#FFF5F5',
+          borderWidth: 1,
+          borderColor: '#F3D0D5',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 3,
+        }}>
+        <View style={{ width: 14, height: 2, borderRadius: 1, backgroundColor: '#A71930' }} />
+        <View style={{ width: 14, height: 2, borderRadius: 1, backgroundColor: '#A71930' }} />
+        <View style={{ width: 10, height: 2, borderRadius: 1, backgroundColor: '#A71930' }} />
+      </View>
+    );
+  }
+  if (variant === 'phone') {
+    return (
+      <View
+        style={{
+          width: 36,
+          height: 36,
+          borderRadius: 10,
+          backgroundColor: '#ECFDF5',
+          borderWidth: 1,
+          borderColor: '#BBF7D0',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}>
+        <Text style={{ fontSize: 13, fontWeight: '800', color: '#15803D' }}>✓</Text>
+      </View>
+    );
+  }
+  if (variant === 'shield') {
+    return (
+      <View
+        style={{
+          width: 36,
+          height: 36,
+          borderRadius: 10,
+          backgroundColor: '#FAF6F6',
+          borderWidth: 1,
+          borderColor: '#EADDDD',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}>
+        <View
+          style={{
+            width: 12,
+            height: 14,
+            borderRadius: 3,
+            borderBottomLeftRadius: 7,
+            borderBottomRightRadius: 7,
+            borderWidth: 1.8,
+            borderColor: '#5C5454',
+          }}
+        />
+      </View>
+    );
+  }
+  if (variant === 'logout') {
+    return (
+      <View
+        style={{
+          width: 36,
+          height: 36,
+          borderRadius: 10,
+          backgroundColor: '#FAF6F6',
+          borderWidth: 1,
+          borderColor: '#EADDDD',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}>
+        <Text style={{ fontSize: 14, fontWeight: '700', color: '#242424' }}>↪</Text>
+      </View>
+    );
+  }
+  return (
+    <View
+      style={{
+        width: 36,
+        height: 36,
+        borderRadius: 10,
+        backgroundColor: '#FEF2F2',
+        borderWidth: 1,
+        borderColor: '#FECACA',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}>
+      <Text style={{ fontSize: 14, fontWeight: '800', color: '#B91C1C' }}>✕</Text>
+    </View>
+  );
+}
+
 export default function LoginScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
 
-  const { user, requestOtp, verifyOtp, updateProfileName, logout, deleteAccount } = useAuth();
+  const { token, user, requestOtp, verifyOtp, updateProfileName, logout, deleteAccount } =
+    useAuth();
+  const { listingsById, upsertListings } = useListingsCache();
+  const { savedIds } = useSavedListings();
 
-  const [phoneInput, setPhoneInput] = useState('+97798');
+  const [phoneInput, setPhoneInput] = useState('+977');
   const [otpCode, setOtpCode] = useState('');
   const [fullName, setFullName] = useState('');
+  const [isEditingName, setIsEditingName] = useState(false);
   const [editNameInput, setEditNameInput] = useState(user?.fullName ?? '');
   const [savingName, setSavingName] = useState(false);
   const [profileNotice, setProfileNotice] = useState<string | null>(null);
@@ -70,6 +213,26 @@ export default function LoginScreen() {
     setEditNameInput(user?.fullName ?? '');
   }, [user?.fullName]);
 
+  // Keep user's posted rooms synced in cache so Account Activity counts are accurate on cold boot.
+  useEffect(() => {
+    if (!token || !user) {
+      return;
+    }
+    let active = true;
+    void fetchMyListings(token)
+      .then((mine) => {
+        if (active && mine.length > 0) {
+          upsertListings(mine);
+        }
+      })
+      .catch(() => {
+        // Offline / cold-start fallback keeps cached counts cleanly.
+      });
+    return () => {
+      active = false;
+    };
+  }, [token, user, upsertListings]);
+
   useEffect(() => {
     if (cooldownSeconds <= 0) {
       return;
@@ -79,6 +242,11 @@ export default function LoginScreen() {
     }, 1000);
     return () => clearInterval(timer);
   }, [cooldownSeconds > 0]);
+
+  const myListingsCount = useMemo(() => {
+    if (!user) return 0;
+    return Object.values(listingsById).filter((item) => item.ownerId === user.id).length;
+  }, [listingsById, user]);
 
   async function handleRequestOtp() {
     if (busy || cooldownSeconds > 0) {
@@ -150,6 +318,7 @@ export default function LoginScreen() {
     try {
       await updateProfileName(trimmed);
       setProfileNotice('Profile name updated');
+      setIsEditingName(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update display name');
     } finally {
@@ -199,9 +368,11 @@ export default function LoginScreen() {
   };
 
   if (user) {
+    const hasCustomName = Boolean(user.fullName?.trim());
     const displayName = user.fullName?.trim() || 'GharKhoj Member';
     const verifiedPhone = user.phoneMasked ?? user.maskedPhone;
     const initials = getProfileInitials(user.fullName);
+    const memberSinceText = formatMemberSince(user.createdAt);
 
     return (
       <View
@@ -219,316 +390,585 @@ export default function LoginScreen() {
             style={{ flex: 1 }}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={scrollContentStyle}>
-          <View
-            className="mx-auto w-full max-w-[760px]"
-            style={{
-              width: '100%',
-              maxWidth: 760,
-              alignSelf: 'center',
-              zIndex: 1,
-              alignItems: 'center',
-              gap: 16,
-            }}>
-            {/* Clean Profile Card */}
             <View
+              className="mx-auto w-full max-w-[760px]"
               style={{
                 width: '100%',
-                maxWidth: 480,
-                gap: 18,
-                borderRadius: 16,
-                borderWidth: 1,
-                borderColor: '#EADDDD',
-                backgroundColor: '#FFFFFF',
-                padding: isMobile ? 20 : 24,
+                maxWidth: 760,
+                alignSelf: 'center',
+                zIndex: 1,
+                alignItems: 'center',
+                gap: 14,
               }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-                <View
-                  style={{
-                    width: 56,
-                    height: 56,
-                    borderRadius: 28,
-                    backgroundColor: '#FCEBED',
-                    borderWidth: 1.5,
-                    borderColor: '#F3D0D5',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}>
-                  <Text style={{ fontSize: 18, fontWeight: '800', color: '#A71930' }}>
-                    {initials}
-                  </Text>
-                </View>
-
-                <View style={{ flex: 1, flexShrink: 1, gap: 5 }}>
-                  <Text
-                    style={{
-                      fontSize: 20,
-                      fontWeight: '700',
-                      color: '#1F1A1A',
-                      flexShrink: 1,
-                    }}>
-                    {displayName}
-                  </Text>
-                  <View
-                    style={{
-                      alignSelf: 'flex-start',
-                      borderRadius: 999,
-                      borderWidth: 1,
-                      borderColor: '#EADDDD',
-                      backgroundColor: '#FAF6F6',
-                      paddingHorizontal: 10,
-                      paddingVertical: 4,
-                    }}>
-                    <Text style={{ fontSize: 12, fontWeight: '600', color: '#5C5454' }}>
-                      ✓ Verified Phone • {verifiedPhone}
-                    </Text>
-                  </View>
-                </View>
-              </View>
-
-              {/* Inline Display Name Editor */}
+              {/* Executive Profile Identity Card */}
               <View
                 style={{
-                  gap: 10,
-                  borderRadius: 12,
-                  borderWidth: 1,
-                  borderColor: '#F0E6E6',
-                  backgroundColor: '#FAF6F6',
-                  padding: 14,
-                }}>
-                <Text
-                  style={{
-                    fontSize: 11,
-                    fontWeight: '700',
-                    letterSpacing: 0.6,
-                    textTransform: 'uppercase',
-                    color: '#5C5454',
-                  }}>
-                  Display Name
-                </Text>
-                <View style={{ flexDirection: isMobile ? 'column' : 'row', gap: 10 }}>
-                  <TextInput
-                    value={editNameInput}
-                    onChangeText={(text) => {
-                      setEditNameInput(text);
-                      if (profileNotice) setProfileNotice(null);
-                    }}
-                    placeholder="Your Name (e.g., Aarav Shrestha)"
-                    placeholderTextColor="#8E8484"
-                    maxLength={60}
-                    style={{
-                      fontSize: 16,
-                      minHeight: 44,
-                      flex: isMobile ? undefined : 1,
-                      width: isMobile ? '100%' : undefined,
-                      borderRadius: 12,
-                      borderWidth: 1,
-                      borderColor: '#EADDDD',
-                      backgroundColor: '#FFFFFF',
-                      paddingHorizontal: 14,
-                      paddingVertical: 10,
-                      color: '#242424',
-                    }}
-                  />
-                  <Pressable
-                    disabled={savingName}
-                    onPress={() => void handleSaveProfileName()}
-                    style={{
-                      minHeight: 44,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      borderRadius: 12,
-                      backgroundColor: savingName ? '#881326' : '#A71930',
-                      paddingHorizontal: 18,
-                      paddingVertical: 10,
-                    }}>
-                    <Text style={{ fontSize: 14, fontWeight: '700', color: '#FFFFFF' }}>
-                      {savingName ? 'Saving...' : 'Save Name'}
-                    </Text>
-                  </Pressable>
-                </View>
-
-                {profileNotice && (
-                  <View
-                    style={{
-                      borderRadius: 10,
-                      borderWidth: 1,
-                      borderColor: '#F3D0D5',
-                      backgroundColor: '#FCEBED',
-                      paddingHorizontal: 12,
-                      paddingVertical: 8,
-                    }}>
-                    <Text style={{ fontSize: 12, fontWeight: '600', color: '#A71930' }}>
-                      ✓ {profileNotice}
-                    </Text>
-                  </View>
-                )}
-              </View>
-
-              {error && (
-                <Text style={{ fontSize: 14, fontWeight: '500', color: '#D64550' }}>{error}</Text>
-              )}
-            </View>
-
-            {/* Account Actions Card */}
-            <View
-              style={{
-                width: '100%',
-                maxWidth: 480,
-                gap: 14,
-                borderRadius: 16,
-                borderWidth: 1,
-                borderColor: '#EADDDD',
-                backgroundColor: '#FFFFFF',
-                padding: isMobile ? 20 : 24,
-              }}>
-              <View style={{ flexDirection: 'row', gap: 12 }}>
-                <Pressable
-                  onPress={() => router.push('/capture')}
-                  style={{
-                    minHeight: 44,
-                    flex: 1,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    borderRadius: 12,
-                    backgroundColor: '#A71930',
-                    paddingVertical: 12,
-                  }}>
-                  <Text style={{ fontSize: 14, fontWeight: '600', color: '#FFFFFF' }}>
-                    Post Room
-                  </Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => router.push('/my-listings')}
-                  style={{
-                    minHeight: 44,
-                    flex: 1,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    borderRadius: 12,
-                    borderWidth: 1,
-                    borderColor: '#EADDDD',
-                    backgroundColor: '#FFFFFF',
-                    paddingVertical: 12,
-                  }}>
-                  <Text style={{ fontSize: 14, fontWeight: '600', color: '#242424' }}>
-                    My Listings
-                  </Text>
-                </Pressable>
-              </View>
-
-              <Pressable
-                onPress={() => void logout()}
-                style={{
-                  minHeight: 44,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderRadius: 12,
+                  width: '100%',
+                  maxWidth: 520,
+                  overflow: 'hidden',
+                  borderRadius: 18,
                   borderWidth: 1,
                   borderColor: '#EADDDD',
-                  backgroundColor: '#FAF6F6',
-                  paddingVertical: 12,
+                  backgroundColor: '#FFFFFF',
                 }}>
-                <Text style={{ fontSize: 14, fontWeight: '600', color: '#242424' }}>Sign Out</Text>
-              </Pressable>
+                <View style={{ height: 6, width: '100%', backgroundColor: '#A71930' }} />
 
-              <View style={{ borderTopWidth: 1, borderTopColor: '#F0E6E6', paddingTop: 14 }}>
-                {confirmingDelete ? (
-                  <View
-                    style={{
-                      gap: 12,
-                      borderRadius: 12,
-                      borderWidth: 1,
-                      borderColor: '#F3D0D5',
-                      backgroundColor: '#FCEBED',
-                      padding: 14,
-                    }}>
-                    <Text
+                <View style={{ padding: isMobile ? 18 : 22, gap: 16 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+                    {/* Monogram Avatar */}
+                    <View
                       style={{
-                        fontSize: 12,
-                        fontWeight: '500',
-                        lineHeight: 18,
-                        color: '#242424',
+                        position: 'relative',
+                        width: 68,
+                        height: 68,
+                        borderRadius: 34,
+                        backgroundColor: '#FCEBED',
+                        borderWidth: 2,
+                        borderColor: '#A71930',
+                        alignItems: 'center',
+                        justifyContent: 'center',
                       }}>
-                      Permanently delete your account, all listings, call logs, and stored room
-                      photos?
-                    </Text>
-                    <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
-                      <Pressable
-                        onPress={() => setConfirmingDelete(false)}
+                      <Text style={{ fontSize: 22, fontWeight: '800', color: '#A71930' }}>
+                        {initials}
+                      </Text>
+                      <View
                         style={{
+                          position: 'absolute',
+                          bottom: 1,
+                          right: 1,
+                          width: 15,
+                          height: 15,
+                          borderRadius: 7.5,
+                          backgroundColor: '#16A34A',
+                          borderWidth: 2.5,
+                          borderColor: '#FFFFFF',
+                        }}
+                      />
+                    </View>
+
+                    {/* Identity Stack */}
+                    <View style={{ flex: 1, flexShrink: 1, gap: 6 }}>
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          flexWrap: 'wrap',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                        }}>
+                        <Text
+                          style={{
+                            fontSize: 21,
+                            fontWeight: '800',
+                            color: '#1F1A1A',
+                            flexShrink: 1,
+                          }}>
+                          {displayName}
+                        </Text>
+
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => {
+                            setEditNameInput(user.fullName ?? '');
+                            setProfileNotice(null);
+                            setError(null);
+                            setIsEditingName((prev) => !prev);
+                          }}
+                          style={{
+                            minHeight: 32,
+                            justifyContent: 'center',
+                            borderRadius: 999,
+                            borderWidth: 1,
+                            borderColor: '#F3D0D5',
+                            backgroundColor: '#FCEBED',
+                            paddingHorizontal: 10,
+                            paddingVertical: 4,
+                          }}>
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#A71930' }}>
+                            ✎ Edit
+                          </Text>
+                        </Pressable>
+                      </View>
+
+                      <View
+                        style={{
+                          alignSelf: 'flex-start',
+                          borderRadius: 999,
+                          borderWidth: 1,
+                          borderColor: '#BBF7D0',
+                          backgroundColor: '#ECFDF5',
+                          paddingHorizontal: 10,
+                          paddingVertical: 4,
+                        }}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#15803D' }}>
+                          ✓ Verified Phone • {verifiedPhone}
+                        </Text>
+                      </View>
+
+                      <Text style={{ fontSize: 12, fontWeight: '500', color: '#5C5454' }}>
+                        {memberSinceText}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {!hasCustomName && !isEditingName && (
+                    <Pressable
+                      onPress={() => {
+                        setEditNameInput('');
+                        setProfileNotice(null);
+                        setError(null);
+                        setIsEditingName(true);
+                      }}
+                      style={{
+                        borderRadius: 12,
+                        borderWidth: 1,
+                        borderColor: '#F3D0D5',
+                        backgroundColor: '#FFF5F5',
+                        paddingHorizontal: 14,
+                        paddingVertical: 10,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                      }}>
+                      <Text style={{ fontSize: 13, fontWeight: '600', color: '#A71930' }}>
+                        Add your display name so renters &amp; owners recognize you
+                      </Text>
+                      <Text style={{ fontSize: 14, fontWeight: '700', color: '#A71930' }}>+</Text>
+                    </Pressable>
+                  )}
+
+                  {isEditingName && (
+                    <View
+                      style={{
+                        gap: 10,
+                        borderRadius: 14,
+                        borderWidth: 1,
+                        borderColor: '#F0E6E6',
+                        backgroundColor: '#FAF6F6',
+                        padding: 14,
+                      }}>
+                      <Text
+                        style={{
+                          fontSize: 11,
+                          fontWeight: '700',
+                          letterSpacing: 0.6,
+                          textTransform: 'uppercase',
+                          color: '#5C5454',
+                        }}>
+                        Display Name
+                      </Text>
+                      <TextInput
+                        value={editNameInput}
+                        onChangeText={(text) => {
+                          setEditNameInput(text);
+                          if (profileNotice) setProfileNotice(null);
+                        }}
+                        placeholder="Your Name (e.g., Samyak Manandhar)"
+                        placeholderTextColor="#8E8484"
+                        maxLength={60}
+                        style={{
+                          fontSize: 16,
                           minHeight: 44,
-                          justifyContent: 'center',
-                          borderRadius: 8,
+                          borderRadius: 12,
                           borderWidth: 1,
                           borderColor: '#EADDDD',
                           backgroundColor: '#FFFFFF',
                           paddingHorizontal: 14,
-                          paddingVertical: 8,
-                        }}>
-                        <Text style={{ fontSize: 12, fontWeight: '600', color: '#242424' }}>
-                          Cancel
-                        </Text>
-                      </Pressable>
-                      <Pressable
-                        disabled={busy}
-                        onPress={() => void executeDeleteAccount()}
-                        style={{
-                          minHeight: 44,
-                          justifyContent: 'center',
-                          borderRadius: 8,
-                          backgroundColor: '#A71930',
-                          paddingHorizontal: 14,
-                          paddingVertical: 8,
-                        }}>
-                        <Text style={{ fontSize: 12, fontWeight: '600', color: '#FFFFFF' }}>
-                          {busy ? 'Deleting...' : 'Confirm Delete'}
-                        </Text>
-                      </Pressable>
+                          paddingVertical: 10,
+                          color: '#242424',
+                        }}
+                      />
+                      <View style={{ flexDirection: 'row', gap: 10 }}>
+                        <Pressable
+                          disabled={savingName}
+                          onPress={() => {
+                            setIsEditingName(false);
+                            setEditNameInput(user.fullName ?? '');
+                            setError(null);
+                          }}
+                          style={{
+                            minHeight: 44,
+                            flex: 1,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            borderRadius: 12,
+                            borderWidth: 1,
+                            borderColor: '#EADDDD',
+                            backgroundColor: '#FFFFFF',
+                            paddingHorizontal: 14,
+                          }}>
+                          <Text style={{ fontSize: 13, fontWeight: '700', color: '#242424' }}>
+                            Cancel
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          disabled={savingName}
+                          onPress={() => void handleSaveProfileName()}
+                          style={{
+                            minHeight: 44,
+                            flex: 1,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            borderRadius: 12,
+                            backgroundColor: savingName ? '#881326' : '#A71930',
+                            paddingHorizontal: 16,
+                          }}>
+                          <Text style={{ fontSize: 13, fontWeight: '700', color: '#FFFFFF' }}>
+                            {savingName ? 'Saving...' : 'Save'}
+                          </Text>
+                        </Pressable>
+                      </View>
                     </View>
-                  </View>
-                ) : (
-                  <Pressable
-                    disabled={busy}
-                    onPress={handleDeletePress}
-                    style={{
-                      minHeight: 44,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      borderRadius: 12,
-                      borderWidth: 1,
-                      borderColor: '#F3D0D5',
-                      backgroundColor: '#FFFFFF',
-                      paddingVertical: 12,
-                    }}>
-                    <Text style={{ fontSize: 14, fontWeight: '600', color: '#A71930' }}>
-                      Delete Account &amp; Data
+                  )}
+
+                  {profileNotice && (
+                    <View
+                      style={{
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        borderColor: '#BBF7D0',
+                        backgroundColor: '#ECFDF5',
+                        paddingHorizontal: 12,
+                        paddingVertical: 8,
+                      }}>
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: '#15803D' }}>
+                        ✓ {profileNotice}
+                      </Text>
+                    </View>
+                  )}
+
+                  {error && (
+                    <Text style={{ fontSize: 13, fontWeight: '500', color: '#D64550' }}>
+                      {error}
                     </Text>
-                  </Pressable>
-                )}
+                  )}
+                </View>
               </View>
 
-              <Pressable
-                onPress={() => router.push('/privacy')}
+              {/* 3-Column Account Activity Summary Row */}
+              <View
                 style={{
-                  minHeight: 44,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  paddingTop: 4,
+                  width: '100%',
+                  maxWidth: 520,
+                  flexDirection: 'row',
+                  gap: 10,
                 }}>
-                <Text
+                <Pressable
+                  onPress={() => router.push('/my-listings')}
                   style={{
-                    fontSize: 12,
-                    fontWeight: '500',
-                    color: '#5C5454',
-                    textDecorationLine: 'underline',
+                    flex: 1,
+                    borderRadius: 14,
+                    borderWidth: 1,
+                    borderColor: '#EADDDD',
+                    backgroundColor: '#FFFFFF',
+                    paddingVertical: 14,
+                    paddingHorizontal: 10,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 3,
                   }}>
-                  Privacy Policy &amp; Data Safety
-                </Text>
-              </Pressable>
+                  <Text style={{ fontSize: 20, fontWeight: '800', color: '#A71930' }}>
+                    {myListingsCount}
+                  </Text>
+                  <Text style={{ fontSize: 11, fontWeight: '600', color: '#5C5454' }} numberOfLines={1}>
+                    My Listings
+                  </Text>
+                </Pressable>
 
-              <InstallAppBanner />
+                <Pressable
+                  onPress={() => router.push('/my-listings')}
+                  style={{
+                    flex: 1,
+                    borderRadius: 14,
+                    borderWidth: 1,
+                    borderColor: '#EADDDD',
+                    backgroundColor: '#FFFFFF',
+                    paddingVertical: 14,
+                    paddingHorizontal: 10,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 3,
+                  }}>
+                  <Text style={{ fontSize: 20, fontWeight: '800', color: '#A71930' }}>
+                    {savedIds.length}
+                  </Text>
+                  <Text style={{ fontSize: 11, fontWeight: '600', color: '#5C5454' }} numberOfLines={1}>
+                    Saved Rooms
+                  </Text>
+                </Pressable>
+
+                <View
+                  style={{
+                    flex: 1,
+                    borderRadius: 14,
+                    borderWidth: 1,
+                    borderColor: '#EADDDD',
+                    backgroundColor: '#FFFFFF',
+                    paddingVertical: 14,
+                    paddingHorizontal: 10,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 3,
+                  }}>
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: '#15803D' }} numberOfLines={1}>
+                    Verified
+                  </Text>
+                  <Text style={{ fontSize: 11, fontWeight: '600', color: '#5C5454' }} numberOfLines={1}>
+                    GPS + OTP
+                  </Text>
+                </View>
+              </View>
+
+              {/* Structured "Workspace" Action Card */}
+              <View
+                style={{
+                  width: '100%',
+                  maxWidth: 520,
+                  overflow: 'hidden',
+                  borderRadius: 18,
+                  borderWidth: 1,
+                  borderColor: '#EADDDD',
+                  backgroundColor: '#FFFFFF',
+                }}>
+                <View style={{ paddingHorizontal: 18, paddingTop: 14, paddingBottom: 10 }}>
+                  <Text
+                    style={{
+                      fontSize: 11,
+                      fontWeight: '700',
+                      letterSpacing: 0.7,
+                      textTransform: 'uppercase',
+                      color: '#5C5454',
+                    }}>
+                    Workspace
+                  </Text>
+                </View>
+
+                <Pressable
+                  onPress={() => router.push('/capture')}
+                  style={{
+                    minHeight: 58,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 12,
+                    borderTopWidth: 1,
+                    borderTopColor: '#F2E8E9',
+                    paddingHorizontal: 18,
+                    paddingVertical: 12,
+                  }}>
+                  <ActionRowIcon variant="camera" />
+                  <View style={{ flex: 1, flexShrink: 1 }}>
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: '#1F1A1A' }}>
+                      Post a Verified Room
+                    </Text>
+                    <Text style={{ fontSize: 12, color: '#5C5454' }} numberOfLines={1}>
+                      Capture live camera photos with GPS proof
+                    </Text>
+                  </View>
+                  <Text style={{ fontSize: 18, fontWeight: '600', color: '#9E9494' }}>›</Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => router.push('/my-listings')}
+                  style={{
+                    minHeight: 58,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 12,
+                    borderTopWidth: 1,
+                    borderTopColor: '#F2E8E9',
+                    paddingHorizontal: 18,
+                    paddingVertical: 12,
+                  }}>
+                  <ActionRowIcon variant="listings" />
+                  <View style={{ flex: 1, flexShrink: 1 }}>
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: '#1F1A1A' }}>
+                      Manage Listings &amp; Shortlist
+                    </Text>
+                    <Text style={{ fontSize: 12, color: '#5C5454' }} numberOfLines={1}>
+                      Edit rent, toggle rented status, or view saved rooms
+                    </Text>
+                  </View>
+                  <Text style={{ fontSize: 18, fontWeight: '600', color: '#9E9494' }}>›</Text>
+                </Pressable>
+              </View>
+
+              {/* Structured "Account & Security" Card */}
+              <View
+                style={{
+                  width: '100%',
+                  maxWidth: 520,
+                  overflow: 'hidden',
+                  borderRadius: 18,
+                  borderWidth: 1,
+                  borderColor: '#EADDDD',
+                  backgroundColor: '#FFFFFF',
+                }}>
+                <View style={{ paddingHorizontal: 18, paddingTop: 14, paddingBottom: 10 }}>
+                  <Text
+                    style={{
+                      fontSize: 11,
+                      fontWeight: '700',
+                      letterSpacing: 0.7,
+                      textTransform: 'uppercase',
+                      color: '#5C5454',
+                    }}>
+                    Account &amp; Security
+                  </Text>
+                </View>
+
+                <View
+                  style={{
+                    minHeight: 56,
+                    flexDirection: 'row',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    borderTopWidth: 1,
+                    borderTopColor: '#F2E8E9',
+                    paddingHorizontal: 18,
+                    paddingVertical: 12,
+                  }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+                    <ActionRowIcon variant="phone" />
+                    <View style={{ flexShrink: 1 }}>
+                      <Text style={{ fontSize: 14, fontWeight: '700', color: '#1F1A1A' }}>
+                        Verified Mobile Number
+                      </Text>
+                      <Text style={{ fontSize: 12, color: '#5C5454' }}>{verifiedPhone}</Text>
+                    </View>
+                  </View>
+                  <View
+                    style={{
+                      borderRadius: 999,
+                      borderWidth: 1,
+                      borderColor: '#BBF7D0',
+                      backgroundColor: '#ECFDF5',
+                      paddingHorizontal: 10,
+                      paddingVertical: 4,
+                    }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#15803D' }}>
+                      Protected • Masked publicly
+                    </Text>
+                  </View>
+                </View>
+
+                <Pressable
+                  onPress={() => router.push('/privacy')}
+                  style={{
+                    minHeight: 54,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 12,
+                    borderTopWidth: 1,
+                    borderTopColor: '#F2E8E9',
+                    paddingHorizontal: 18,
+                    paddingVertical: 12,
+                  }}>
+                  <ActionRowIcon variant="shield" />
+                  <View style={{ flex: 1, flexShrink: 1 }}>
+                    <Text style={{ fontSize: 14, fontWeight: '600', color: '#1F1A1A' }}>
+                      Privacy Policy &amp; Data Safety
+                    </Text>
+                  </View>
+                  <Text style={{ fontSize: 18, fontWeight: '600', color: '#9E9494' }}>›</Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => void logout()}
+                  style={{
+                    minHeight: 50,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 12,
+                    borderTopWidth: 1,
+                    borderTopColor: '#F2E8E9',
+                    paddingHorizontal: 18,
+                    paddingVertical: 12,
+                  }}>
+                  <ActionRowIcon variant="logout" />
+                  <Text style={{ fontSize: 14, fontWeight: '600', color: '#242424' }}>Sign Out</Text>
+                </Pressable>
+
+                <View style={{ borderTopWidth: 1, borderTopColor: '#F2E8E9' }}>
+                  {confirmingDelete ? (
+                    <View
+                      style={{
+                        gap: 12,
+                        backgroundColor: '#FEF2F2',
+                        padding: 16,
+                      }}>
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          fontWeight: '500',
+                          lineHeight: 18,
+                          color: '#242424',
+                        }}>
+                        Permanently delete your account, all listings, call logs, and stored room
+                        photos?
+                      </Text>
+                      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
+                        <Pressable
+                          onPress={() => setConfirmingDelete(false)}
+                          style={{
+                            minHeight: 44,
+                            justifyContent: 'center',
+                            borderRadius: 10,
+                            borderWidth: 1,
+                            borderColor: '#EADDDD',
+                            backgroundColor: '#FFFFFF',
+                            paddingHorizontal: 14,
+                            paddingVertical: 8,
+                          }}>
+                          <Text style={{ fontSize: 12, fontWeight: '600', color: '#242424' }}>
+                            Cancel
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          disabled={busy}
+                          onPress={() => void executeDeleteAccount()}
+                          style={{
+                            minHeight: 44,
+                            justifyContent: 'center',
+                            borderRadius: 10,
+                            backgroundColor: '#B91C1C',
+                            paddingHorizontal: 14,
+                            paddingVertical: 8,
+                          }}>
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#FFFFFF' }}>
+                            {busy ? 'Deleting...' : 'Confirm Delete'}
+                          </Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                  ) : (
+                    <Pressable
+                      disabled={busy}
+                      onPress={handleDeletePress}
+                      style={{
+                        minHeight: 52,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 12,
+                        paddingHorizontal: 18,
+                        paddingVertical: 12,
+                      }}>
+                      <ActionRowIcon variant="trash" />
+                      <Text style={{ fontSize: 14, fontWeight: '600', color: '#B91C1C' }}>
+                        Delete Account &amp; Data
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+              </View>
+
+              {Platform.OS === 'web' && (
+                <View style={{ width: '100%', maxWidth: 520 }}>
+                  <InstallAppBanner />
+                </View>
+              )}
             </View>
-          </View>
           </ScrollView>
         </KeyboardAvoidingView>
       </View>
@@ -551,202 +991,110 @@ export default function LoginScreen() {
           style={{ flex: 1 }}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={scrollContentStyle}>
-        <View
-          className="mx-auto w-full max-w-[760px]"
-          style={{
-            width: '100%',
-            maxWidth: 760,
-            alignSelf: 'center',
-            zIndex: 1,
-            alignItems: 'center',
-          }}>
           <View
+            className="mx-auto w-full max-w-[760px]"
             style={{
               width: '100%',
-              maxWidth: 480,
-              gap: 20,
-              borderRadius: 16,
-              borderWidth: 1,
-              borderColor: '#EADDDD',
-              backgroundColor: '#FFFFFF',
-              padding: isMobile ? 20 : 28,
+              maxWidth: 760,
+              alignSelf: 'center',
+              zIndex: 1,
+              alignItems: 'center',
+              gap: 14,
             }}>
-            <View style={{ gap: 6 }}>
-              <BrandLogoPlaceholder size="md" />
-              <Text
-                style={{
-                  marginTop: 2,
-                  fontSize: 11,
-                  fontWeight: '700',
-                  letterSpacing: 1.2,
-                  color: '#A71930',
-                }}>
-                FIND YOUR PLACE. FIND YOUR HOME.
-              </Text>
-              <Text style={{ marginTop: 8, fontSize: 18, fontWeight: '700', color: '#242424' }}>
-                Verify Phone via WhatsApp
-              </Text>
-              <Text style={{ fontSize: 14, lineHeight: 20, color: '#5C5454' }}>
-                Verify your Nepali mobile number (+977) before posting rooms or calling owners.
-              </Text>
-            </View>
-
-            <View style={{ gap: 6 }}>
-              <Text
-                style={{
-                  fontSize: 11,
-                  fontWeight: '700',
-                  letterSpacing: 0.6,
-                  textTransform: 'uppercase',
-                  color: '#5C5454',
-                }}>
-                Nepali Mobile Number
-              </Text>
-              <TextInput
-                value={phoneInput}
-                onChangeText={setPhoneInput}
-                keyboardType="phone-pad"
-                placeholder="+97798XXXXXXXX"
-                placeholderTextColor="#8E8484"
-                style={{
-                  fontSize: 16,
-                  minHeight: 44,
-                  borderRadius: 12,
-                  borderWidth: 1,
-                  borderColor: '#EADDDD',
-                  backgroundColor: '#FAF6F6',
-                  paddingHorizontal: 14,
-                  paddingVertical: 10,
-                  color: '#242424',
-                }}
-              />
-            </View>
-
-            <View style={{ gap: 6 }}>
-              <Text
-                style={{
-                  fontSize: 11,
-                  fontWeight: '700',
-                  letterSpacing: 0.6,
-                  textTransform: 'uppercase',
-                  color: '#5C5454',
-                }}>
-                Your Name (Optional)
-              </Text>
-              <TextInput
-                value={fullName}
-                onChangeText={setFullName}
-                placeholder="Your Name (e.g., Aarav Shrestha)"
-                placeholderTextColor="#8E8484"
-                maxLength={60}
-                style={{
-                  fontSize: 16,
-                  minHeight: 44,
-                  borderRadius: 12,
-                  borderWidth: 1,
-                  borderColor: '#EADDDD',
-                  backgroundColor: '#FAF6F6',
-                  paddingHorizontal: 14,
-                  paddingVertical: 10,
-                  color: '#242424',
-                }}
-              />
-            </View>
-
-            {!otpSent ? (
-              <Pressable
-                disabled={isSendDisabled}
-                onPress={() => void handleRequestOtp()}
-                style={{
-                  minHeight: 44,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderRadius: 12,
-                  paddingVertical: 14,
-                  borderWidth: cooldownSeconds > 0 ? 1 : 0,
-                  borderColor: '#F3D0D5',
-                  backgroundColor:
-                    cooldownSeconds > 0 ? '#FCEBED' : busy ? '#881326' : '#A71930',
-                }}>
+            <View
+              style={{
+                width: '100%',
+                maxWidth: 480,
+                gap: 20,
+                borderRadius: 18,
+                borderWidth: 1,
+                borderColor: '#EADDDD',
+                backgroundColor: '#FFFFFF',
+                padding: isMobile ? 20 : 28,
+              }}>
+              <View style={{ gap: 6 }}>
+                <BrandLogoPlaceholder size="md" />
                 <Text
                   style={{
-                    fontSize: 14,
+                    marginTop: 2,
+                    fontSize: 11,
                     fontWeight: '700',
-                    color: cooldownSeconds > 0 ? '#A71930' : '#FFFFFF',
+                    letterSpacing: 1.2,
+                    color: '#A71930',
                   }}>
-                  {busy
-                    ? 'Sending OTP...'
-                    : cooldownSeconds > 0
-                      ? `Resend OTP in ${cooldownSeconds}s`
-                      : 'Send WhatsApp OTP'}
+                  FIND YOUR PLACE. FIND YOUR HOME.
                 </Text>
-              </Pressable>
-            ) : (
-              <View style={{ gap: 16 }}>
-                {sandboxOtpNotice && (
-                  <View
-                    style={{
-                      borderRadius: 12,
-                      borderWidth: 1,
-                      borderColor: '#F3D0D5',
-                      backgroundColor: '#FCEBED',
-                      padding: 12,
-                    }}>
-                    <Text style={{ fontSize: 12, fontWeight: '600', color: '#A71930' }}>
-                      {sandboxOtpNotice}
-                    </Text>
-                  </View>
-                )}
+                <Text style={{ marginTop: 8, fontSize: 18, fontWeight: '700', color: '#242424' }}>
+                  Verify Phone via WhatsApp
+                </Text>
+                <Text style={{ fontSize: 14, lineHeight: 20, color: '#5C5454' }}>
+                  Verify your Nepali mobile number (+977) before posting rooms or calling owners.
+                </Text>
+              </View>
 
-                <View style={{ gap: 6 }}>
-                  <Text
-                    style={{
-                      fontSize: 11,
-                      fontWeight: '700',
-                      letterSpacing: 0.6,
-                      textTransform: 'uppercase',
-                      color: '#5C5454',
-                    }}>
-                    6-Digit OTP Code
-                  </Text>
-                  <TextInput
-                    value={otpCode}
-                    onChangeText={setOtpCode}
-                    keyboardType="number-pad"
-                    maxLength={6}
-                    placeholder="123456"
-                    placeholderTextColor="#8E8484"
-                    style={{
-                      fontSize: 16,
-                      minHeight: 44,
-                      borderRadius: 12,
-                      borderWidth: 1,
-                      borderColor: '#EADDDD',
-                      backgroundColor: '#FAF6F6',
-                      paddingHorizontal: 14,
-                      paddingVertical: 10,
-                      letterSpacing: 3,
-                      color: '#242424',
-                    }}
-                  />
-                </View>
-
-                <Pressable
-                  disabled={busy}
-                  onPress={() => void handleVerifyOtp()}
+              <View style={{ gap: 6 }}>
+                <Text
                   style={{
-                    minHeight: 44,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    borderRadius: 12,
-                    backgroundColor: busy ? '#881326' : '#A71930',
-                    paddingVertical: 14,
+                    fontSize: 11,
+                    fontWeight: '700',
+                    letterSpacing: 0.6,
+                    textTransform: 'uppercase',
+                    color: '#5C5454',
                   }}>
-                  <Text style={{ fontSize: 14, fontWeight: '700', color: '#FFFFFF' }}>
-                    {busy ? 'Verifying...' : 'Verify & Sign In'}
-                  </Text>
-                </Pressable>
+                  Nepali Mobile Number
+                </Text>
+                <TextInput
+                  value={phoneInput}
+                  onChangeText={setPhoneInput}
+                  keyboardType="phone-pad"
+                  placeholder="+97798XXXXXXXX"
+                  placeholderTextColor="#8E8484"
+                  style={{
+                    fontSize: 16,
+                    minHeight: 44,
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: '#EADDDD',
+                    backgroundColor: '#FAF6F6',
+                    paddingHorizontal: 14,
+                    paddingVertical: 10,
+                    color: '#242424',
+                  }}
+                />
+              </View>
 
+              <View style={{ gap: 6 }}>
+                <Text
+                  style={{
+                    fontSize: 11,
+                    fontWeight: '700',
+                    letterSpacing: 0.6,
+                    textTransform: 'uppercase',
+                    color: '#5C5454',
+                  }}>
+                  Your Name (Optional)
+                </Text>
+                <TextInput
+                  value={fullName}
+                  onChangeText={setFullName}
+                  placeholder="Your Name (e.g., Samyak Manandhar)"
+                  placeholderTextColor="#8E8484"
+                  maxLength={60}
+                  style={{
+                    fontSize: 16,
+                    minHeight: 44,
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: '#EADDDD',
+                    backgroundColor: '#FAF6F6',
+                    paddingHorizontal: 14,
+                    paddingVertical: 10,
+                    color: '#242424',
+                  }}
+                />
+              </View>
+
+              {!otpSent ? (
                 <Pressable
                   disabled={isSendDisabled}
                   onPress={() => void handleRequestOtp()}
@@ -755,45 +1103,127 @@ export default function LoginScreen() {
                     alignItems: 'center',
                     justifyContent: 'center',
                     borderRadius: 12,
-                    borderWidth: 1,
-                    borderColor: cooldownSeconds > 0 ? '#F3D0D5' : '#EADDDD',
-                    backgroundColor: cooldownSeconds > 0 ? '#FCEBED' : '#FFFFFF',
-                    paddingHorizontal: 16,
-                    paddingVertical: 8,
+                    paddingVertical: 14,
+                    borderWidth: cooldownSeconds > 0 ? 1 : 0,
+                    borderColor: '#F3D0D5',
+                    backgroundColor:
+                      cooldownSeconds > 0 ? '#FCEBED' : busy ? '#881326' : '#A71930',
                   }}>
-                  <Text style={{ fontSize: 12, fontWeight: '600', color: '#A71930' }}>
-                    {cooldownSeconds > 0 ? `Resend OTP in ${cooldownSeconds}s` : 'Resend OTP'}
+                  <Text
+                    style={{
+                      fontSize: 14,
+                      fontWeight: '700',
+                      color: cooldownSeconds > 0 ? '#A71930' : '#FFFFFF',
+                    }}>
+                    {busy
+                      ? 'Sending OTP...'
+                      : cooldownSeconds > 0
+                        ? `Resend OTP in ${cooldownSeconds}s`
+                        : 'Send WhatsApp OTP'}
                   </Text>
                 </Pressable>
+              ) : (
+                <View style={{ gap: 16 }}>
+                  {sandboxOtpNotice && (
+                    <View
+                      style={{
+                        borderRadius: 12,
+                        borderWidth: 1,
+                        borderColor: '#F3D0D5',
+                        backgroundColor: '#FCEBED',
+                        padding: 12,
+                      }}>
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: '#A71930' }}>
+                        {sandboxOtpNotice}
+                      </Text>
+                    </View>
+                  )}
+
+                  <View style={{ gap: 8 }}>
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        fontWeight: '700',
+                        letterSpacing: 0.6,
+                        textTransform: 'uppercase',
+                        color: '#5C5454',
+                      }}>
+                      6-Digit OTP Code
+                    </Text>
+                    <OtpCodeBoxes
+                      value={otpCode}
+                      onChange={setOtpCode}
+                      disabled={busy}
+                    />
+                  </View>
+
+                  <Pressable
+                    disabled={busy}
+                    onPress={() => void handleVerifyOtp()}
+                    style={{
+                      minHeight: 44,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderRadius: 12,
+                      backgroundColor: busy ? '#881326' : '#A71930',
+                      paddingVertical: 14,
+                    }}>
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: '#FFFFFF' }}>
+                      {busy ? 'Verifying...' : 'Verify & Sign In'}
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    disabled={isSendDisabled}
+                    onPress={() => void handleRequestOtp()}
+                    style={{
+                      minHeight: 44,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: cooldownSeconds > 0 ? '#F3D0D5' : '#EADDDD',
+                      backgroundColor: cooldownSeconds > 0 ? '#FCEBED' : '#FFFFFF',
+                      paddingHorizontal: 16,
+                      paddingVertical: 8,
+                    }}>
+                    <Text style={{ fontSize: 12, fontWeight: '600', color: '#A71930' }}>
+                      {cooldownSeconds > 0 ? `Resend OTP in ${cooldownSeconds}s` : 'Resend OTP'}
+                    </Text>
+                  </Pressable>
+                </View>
+              )}
+
+              {error && (
+                <Text style={{ fontSize: 14, fontWeight: '500', color: '#D64550' }}>{error}</Text>
+              )}
+
+              <Pressable
+                onPress={() => router.push('/privacy')}
+                style={{
+                  minHeight: 44,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  paddingTop: 4,
+                }}>
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: '500',
+                    color: '#5C5454',
+                    textDecorationLine: 'underline',
+                  }}>
+                  Privacy Policy &amp; Data Safety
+                </Text>
+              </Pressable>
+            </View>
+
+            {Platform.OS === 'web' && (
+              <View style={{ width: '100%', maxWidth: 480 }}>
+                <InstallAppBanner />
               </View>
             )}
-
-            {error && (
-              <Text style={{ fontSize: 14, fontWeight: '500', color: '#D64550' }}>{error}</Text>
-            )}
-
-            <Pressable
-              onPress={() => router.push('/privacy')}
-              style={{
-                minHeight: 44,
-                alignItems: 'center',
-                justifyContent: 'center',
-                paddingTop: 4,
-              }}>
-              <Text
-                style={{
-                  fontSize: 12,
-                  fontWeight: '500',
-                  color: '#5C5454',
-                  textDecorationLine: 'underline',
-                }}>
-                Privacy Policy &amp; Data Safety
-              </Text>
-            </Pressable>
-
-            <InstallAppBanner />
           </View>
-        </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
