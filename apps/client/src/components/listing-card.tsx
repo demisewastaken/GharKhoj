@@ -18,7 +18,7 @@ import { getListingImageSource } from '@/lib/listing-placeholders';
 import {
   type CampusId,
   computeHaversineMeters,
-  formatCategoryLabel,
+  formatCategoryPurposeBadge,
   formatDistanceBadge,
   getCampusLabel,
   getListingKeySpecs,
@@ -27,7 +27,7 @@ import {
   revealListingContact,
   type RoomListing,
 } from '@/lib/listings';
-import { formatPaisaToNpr } from '@/lib/money';
+import { formatListingPrice } from '@/lib/money';
 import { useSavedListings } from '@/lib/saved-listings';
 import { useUserLocation } from '@/lib/user-location';
 
@@ -305,7 +305,7 @@ export function ListingCard({
                   paddingVertical: 4,
                 }}>
                 <Text style={{ fontSize: 11, fontWeight: '600', color: '#A71930' }}>
-                  {formatCategoryLabel(listing.category)}
+                  {formatCategoryPurposeBadge(listing.category, listing.listingPurpose)}
                 </Text>
               </View>
               <View
@@ -475,8 +475,7 @@ export function ListingCard({
                     color: '#A71930',
                     flexShrink: 0,
                   }}>
-                  {formatPaisaToNpr(listing.rentPaisa)}
-                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#5C5454' }}>/mo</Text>
+                  {formatListingPrice(listing.rentPaisa, listing.listingPurpose)}
                 </Text>
                 <Text
                   style={{
@@ -653,10 +652,10 @@ export function ListingCard({
               }}>
               <View>
                 <Text style={{ fontSize: 11, fontWeight: '500', color: '#5C5454' }}>
-                  Monthly Rent
+                  {listing.listingPurpose === 'sale' ? 'Asking Price' : 'Monthly Rent'}
                 </Text>
                 <Text style={{ fontSize: 20, fontWeight: '800', color: '#A71930' }}>
-                  {formatPaisaToNpr(listing.rentPaisa)}/mo
+                  {formatListingPrice(listing.rentPaisa, listing.listingPurpose)}
                 </Text>
                 <Text
                   style={{

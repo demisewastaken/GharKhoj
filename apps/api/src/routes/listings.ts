@@ -8,6 +8,8 @@ import {
   CallListingResponseSchema,
   CreateListingBodySchema,
   DeleteListingResponseSchema,
+  LatestListingMetaQuerySchema,
+  LatestListingMetaResponseSchema,
   ListingContactResponseSchema,
   ListingDetailQuerySchema,
   ListingDetailsSchema,
@@ -22,6 +24,7 @@ import {
   type Listing,
   type ListingCategory,
   type ListingDetails,
+  type ListingPurpose,
   type Municipality,
   type WaterSupply,
 } from '../schemas/listing.js';
@@ -43,6 +46,9 @@ interface ListingRow {
   id: string;
   owner_id: string;
   category: ListingCategory;
+  listing_purpose?: ListingPurpose;
+  area_label?: string | null;
+  road_access?: string | null;
   title: string;
   municipality: Municipality;
   tole_landmark: string;
@@ -112,11 +118,20 @@ function mapListingRow(row: ListingRow, storage: MediaStorageService): Listing {
       : null;
 
   const photoUrls = resolveRowPhotoUrls(row, storage);
+  const listingPurpose: ListingPurpose =
+    row.listing_purpose ?? (row.category === 'land' ? 'sale' : 'rent');
+  const benchmarkMedian =
+    listingPurpose === 'sale' || row.category === 'land' || row.category === 'house'
+      ? null
+      : medianParsed;
 
   return {
     id: row.id,
     ownerId: row.owner_id,
     category: row.category,
+    listingPurpose,
+    areaLabel: row.area_label ?? null,
+    roadAccess: row.road_access ?? null,
     title: row.title,
     municipality: row.municipality,
     toleLandmark: row.tole_landmark,
@@ -128,7 +143,7 @@ function mapListingRow(row: ListingRow, storage: MediaStorageService): Listing {
     photoUrl: photoUrls[0] ?? null,
     photoUrls,
     maskedPhone: maskPhone(row.owner_phone_e164),
-    priceSignal: computePriceSignal(rentPaisa, medianParsed),
+    priceSignal: computePriceSignal(rentPaisa, benchmarkMedian),
     distanceMeters:
       distanceParsed !== null && Number.isFinite(distanceParsed)
         ? Math.round(distanceParsed)
@@ -220,6 +235,7 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
       async (request) => {
         const {
           category,
+          listingPurpose,
           municipality,
           maxRentPaisa,
           q,
@@ -303,6 +319,10 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
           params.push(category);
           conditions.push(`l.category = $${params.length}`);
         }
+        if (listingPurpose) {
+          params.push(listingPurpose);
+          conditions.push(`l.listing_purpose = $${params.length}`);
+        }
         if (municipality) {
           params.push(municipality);
           conditions.push(`l.municipality = $${params.length}`);
@@ -324,9 +344,12 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
              SELECT municipality, category,
                     PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY rent_paisa) AS median_rent_paisa
              FROM listings
+             WHERE listing_purpose = 'rent'
+               AND category IN ('room_flat', 'hostel')
              GROUP BY municipality, category
            )
-           SELECT l.id, l.owner_id, l.category, l.title, l.municipality, l.tole_landmark,
+           SELECT l.id, l.owner_id, l.category, l.listing_purpose, l.area_label, l.road_access,
+                  l.title, l.municipality, l.tole_landmark,
                   l.description, l.rent_paisa, l.latitude, l.longitude,
                   l.capture_source, l.photo_path, l.photo_urls, l.details,
                   l.water_supply, l.has_inverter, l.has_bike_parking, l.curfew_time, l.is_rented,
@@ -345,6 +368,58 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
 
         return {
           items: result.rows.map((row) => mapListingRow(row, deps.storage)),
+        };
+      },
+    );
+
+    app.get(
+      '/listings/latest-meta',
+      {
+        schema: {
+          querystring: LatestListingMetaQuerySchema,
+          response: {
+            200: LatestListingMetaResponseSchema,
+          },
+        },
+      },
+      async (request) => {
+        const { since } = request.query;
+        const summaryRes = await deps.db.query<{
+          total_count: number | string;
+          latest_created_at: Date | string | null;
+          latest_id: string | null;
+        }>(
+          `SELECT
+             (SELECT COUNT(*)::int FROM listings WHERE is_rented = FALSE) AS total_count,
+             (SELECT created_at FROM listings WHERE is_rented = FALSE ORDER BY created_at DESC LIMIT 1) AS latest_created_at,
+             (SELECT id FROM listings WHERE is_rented = FALSE ORDER BY created_at DESC LIMIT 1) AS latest_id`,
+        );
+
+        const row = summaryRes.rows[0];
+        const totalCount = Number(row?.total_count ?? 0);
+        const latestCreatedAt = row?.latest_created_at
+          ? row.latest_created_at instanceof Date
+            ? row.latest_created_at.toISOString()
+            : String(row.latest_created_at)
+          : null;
+        const latestId = row?.latest_id ?? null;
+
+        let newCount = 0;
+        if (since) {
+          const sinceRes = await deps.db.query<{ new_count: number | string }>(
+            `SELECT COUNT(*)::int AS new_count
+             FROM listings
+             WHERE is_rented = FALSE AND created_at > $1::timestamptz`,
+            [since],
+          );
+          newCount = Number(sinceRes.rows[0]?.new_count ?? 0);
+        }
+
+        return {
+          totalCount,
+          latestCreatedAt,
+          latestId,
+          newCount,
         };
       },
     );
@@ -373,9 +448,12 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
              SELECT municipality, category,
                     PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY rent_paisa) AS median_rent_paisa
              FROM listings
+             WHERE listing_purpose = 'rent'
+               AND category IN ('room_flat', 'hostel')
              GROUP BY municipality, category
            )
-           SELECT l.id, l.owner_id, l.category, l.title, l.municipality, l.tole_landmark,
+           SELECT l.id, l.owner_id, l.category, l.listing_purpose, l.area_label, l.road_access,
+                  l.title, l.municipality, l.tole_landmark,
                   l.description, l.rent_paisa, l.latitude, l.longitude,
                   l.capture_source, l.photo_path, l.photo_urls, l.details,
                   l.water_supply, l.has_inverter, l.has_bike_parking, l.curfew_time, l.is_rented,
@@ -419,9 +497,12 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
              SELECT municipality, category,
                     PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY rent_paisa) AS median_rent_paisa
              FROM listings
+             WHERE listing_purpose = 'rent'
+               AND category IN ('room_flat', 'hostel')
              GROUP BY municipality, category
            )
-           SELECT l.id, l.owner_id, l.category, l.title, l.municipality, l.tole_landmark,
+           SELECT l.id, l.owner_id, l.category, l.listing_purpose, l.area_label, l.road_access,
+                  l.title, l.municipality, l.tole_landmark,
                   l.description, l.rent_paisa, l.latitude, l.longitude,
                   l.capture_source, l.photo_path, l.photo_urls, l.details,
                   l.water_supply, l.has_inverter, l.has_bike_parking, l.curfew_time, l.is_rented,
@@ -593,9 +674,12 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
              SELECT municipality, category,
                     PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY rent_paisa) AS median_rent_paisa
              FROM listings
+             WHERE listing_purpose = 'rent'
+               AND category IN ('room_flat', 'hostel')
              GROUP BY municipality, category
            )
-           SELECT l.id, l.owner_id, l.category, l.title, l.municipality, l.tole_landmark,
+           SELECT l.id, l.owner_id, l.category, l.listing_purpose, l.area_label, l.road_access,
+                  l.title, l.municipality, l.tole_landmark,
                   l.description, l.rent_paisa, l.latitude, l.longitude,
                   l.capture_source, l.photo_path, l.photo_urls, l.details,
                   l.water_supply, l.has_inverter, l.has_bike_parking, l.curfew_time, l.is_rented,
@@ -738,10 +822,18 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
         const primaryHash = computedHashes[0] ?? null;
         const allHashStrings = computedHashes.map((h) => h.bitString);
 
+        const resolvedListingPurpose: ListingPurpose =
+          body.listingPurpose ?? (body.category === 'land' ? 'sale' : 'rent');
+        const resolvedAreaLabel = body.areaLabel?.trim() || null;
+        const resolvedRoadAccess = body.roadAccess?.trim() || null;
+
         const insertResult = await deps.db.query<Omit<ListingRow, 'owner_phone_e164'>>(
           `INSERT INTO listings (
              owner_id,
              category,
+             listing_purpose,
+             area_label,
+             road_access,
              title,
              municipality,
              tole_landmark,
@@ -761,14 +853,18 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
               has_bike_parking,
               curfew_time
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13::bit(64), $14, $15::jsonb, $16::jsonb, $17, $18, $19, $20)
-            RETURNING id, owner_id, category, title, municipality, tole_landmark,
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16::bit(64), $17, $18::jsonb, $19::jsonb, $20, $21, $22, $23)
+            RETURNING id, owner_id, category, listing_purpose, area_label, road_access,
+                      title, municipality, tole_landmark,
                       description, rent_paisa, latitude, longitude,
                       capture_source, photo_path, photo_urls, details,
                       water_supply, has_inverter, has_bike_parking, curfew_time, is_rented, created_at`,
           [
             authUser.id,
             body.category,
+            resolvedListingPurpose,
+            resolvedAreaLabel,
+            resolvedRoadAccess,
             body.title,
             body.municipality,
             resolvedToleLandmark,
@@ -978,6 +1074,18 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
           params.push(body.title);
           sets.push(`title = $${params.length}`);
         }
+        if (body.listingPurpose !== undefined) {
+          params.push(body.listingPurpose);
+          sets.push(`listing_purpose = $${params.length}`);
+        }
+        if (body.areaLabel !== undefined) {
+          params.push(body.areaLabel?.trim() || null);
+          sets.push(`area_label = $${params.length}`);
+        }
+        if (body.roadAccess !== undefined) {
+          params.push(body.roadAccess?.trim() || null);
+          sets.push(`road_access = $${params.length}`);
+        }
 
         const resolvedRentPaisa =
           body.rentPaisa !== undefined
@@ -1041,7 +1149,8 @@ export function createListingsRoutes(deps: ListingsRoutesDeps): FastifyPluginAsy
           `UPDATE listings
            SET ${sets.join(', ')}
            WHERE id = $${idParam} AND owner_id = $${ownerParam}
-           RETURNING id, owner_id, category, title, municipality, tole_landmark,
+           RETURNING id, owner_id, category, listing_purpose, area_label, road_access,
+                     title, municipality, tole_landmark,
                      description, rent_paisa, latitude, longitude,
                      capture_source, photo_path, photo_urls, details,
                      water_supply, has_inverter, has_bike_parking, curfew_time, is_rented, created_at`,

@@ -8,10 +8,19 @@ export const PaisaSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_IN
 /**
  * Strictly two categories for MVP; extensible enum.
  */
-export const ListingCategorySchema = z.enum(['room_flat', 'hostel']);
+export const ListingCategorySchema = z.enum(['room_flat', 'hostel', 'house', 'land']);
 export type ListingCategory = z.infer<typeof ListingCategorySchema>;
 
-export const MunicipalitySchema = z.enum(['Kathmandu', 'Lalitpur', 'Pokhara', 'Bhaktapur']);
+export const ListingPurposeSchema = z.enum(['rent', 'sale']);
+export type ListingPurpose = z.infer<typeof ListingPurposeSchema>;
+
+export const MunicipalitySchema = z.enum([
+  'Kathmandu',
+  'Lalitpur',
+  'Pokhara',
+  'Bhaktapur',
+  'Chitwan',
+]);
 export type Municipality = z.infer<typeof MunicipalitySchema>;
 
 export const CampusSchema = z.enum(['pulchowk', 'ku', 'tu', 'islington']);
@@ -44,6 +53,9 @@ export const ListingSchema = z.object({
   id: z.string().uuid(),
   ownerId: z.string().uuid(),
   category: ListingCategorySchema,
+  listingPurpose: ListingPurposeSchema.default('rent'),
+  areaLabel: z.string().trim().max(40).nullable().optional(),
+  roadAccess: z.string().trim().max(60).nullable().optional(),
   title: z.string().min(3).max(160),
   municipality: MunicipalitySchema,
   toleLandmark: z.string().min(2).max(200),
@@ -72,6 +84,9 @@ export const ListingResponseSchema = ListingSchema;
 export const CreateListingBodySchema = z
   .object({
     category: ListingCategorySchema,
+    listingPurpose: ListingPurposeSchema.optional(),
+    areaLabel: z.string().trim().max(40).nullable().optional(),
+    roadAccess: z.string().trim().max(60).nullable().optional(),
     title: z.string().trim().min(3).max(160),
     municipality: MunicipalitySchema,
     toleLandmark: z.string().trim().max(200).optional(),
@@ -108,6 +123,7 @@ export const CreateListingBodySchema = z
 export const ListListingsQuerySchema = z
   .object({
     category: ListingCategorySchema.optional(),
+    listingPurpose: ListingPurposeSchema.optional(),
     municipality: MunicipalitySchema.optional(),
     maxRentPaisa: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
     q: z.string().trim().min(1).max(120).optional(),
@@ -136,8 +152,11 @@ export const ListListingsQuerySchema = z
 export const UpdateListingBodySchema = z
   .object({
     title: z.string().trim().min(3).max(120).optional(),
+    listingPurpose: ListingPurposeSchema.optional(),
+    areaLabel: z.string().trim().max(40).nullable().optional(),
+    roadAccess: z.string().trim().max(60).nullable().optional(),
     rentPaisa: PaisaSchema.optional(),
-    price: z.number().int().positive().max(10_000_000).optional(),
+    price: z.number().int().positive().max(500_000_000).optional(),
     description: z.string().trim().max(1000).optional(),
     secondaryAddress: z.string().trim().max(160).optional(),
     waterSupply: WaterSupplySchema.optional(),
@@ -150,6 +169,9 @@ export const UpdateListingBodySchema = z
   .refine(
     (data) =>
       data.title !== undefined ||
+      data.listingPurpose !== undefined ||
+      data.areaLabel !== undefined ||
+      data.roadAccess !== undefined ||
       data.rentPaisa !== undefined ||
       data.price !== undefined ||
       data.description !== undefined ||
@@ -163,6 +185,17 @@ export const UpdateListingBodySchema = z
       message: 'At least one updatable field must be provided.',
     },
   );
+
+export const LatestListingMetaQuerySchema = z.object({
+  since: z.string().datetime({ offset: true }).optional(),
+});
+
+export const LatestListingMetaResponseSchema = z.object({
+  totalCount: z.number().int().nonnegative(),
+  latestCreatedAt: z.string().nullable(),
+  latestId: z.string().uuid().nullable(),
+  newCount: z.number().int().nonnegative(),
+});
 
 export const ListingParamsSchema = z.object({
   id: z.string().uuid(),

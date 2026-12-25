@@ -2,7 +2,8 @@ import { Platform } from 'react-native';
 
 import { getStoredItem } from './storage';
 
-export type ListingCategory = 'room_flat' | 'hostel';
+export type ListingCategory = 'room_flat' | 'hostel' | 'house' | 'land';
+export type ListingPurpose = 'rent' | 'sale';
 export type WaterSupply = '24_7' | 'scheduled' | 'tanker';
 
 export const WATER_SUPPLY_OPTIONS: ReadonlyArray<{
@@ -17,7 +18,7 @@ export const WATER_SUPPLY_OPTIONS: ReadonlyArray<{
 
 export const CURFEW_OPTIONS = ['No Curfew', '9:30 PM', '10:00 PM', '10:30 PM'] as const;
 
-export const MUNICIPALITIES = ['Kathmandu', 'Lalitpur', 'Pokhara', 'Bhaktapur'] as const;
+export const MUNICIPALITIES = ['Kathmandu', 'Lalitpur', 'Pokhara', 'Bhaktapur', 'Chitwan'] as const;
 export type Municipality = (typeof MUNICIPALITIES)[number];
 
 export const CAMPUSES = [
@@ -81,6 +82,9 @@ export interface RoomListing {
   id: string;
   ownerId: string;
   category: ListingCategory;
+  listingPurpose?: ListingPurpose;
+  areaLabel?: string | null;
+  roadAccess?: string | null;
   title: string;
   municipality: Municipality;
   toleLandmark: string;
@@ -106,6 +110,7 @@ export interface RoomListing {
 
 export interface ListingFilters {
   category?: ListingCategory;
+  listingPurpose?: ListingPurpose;
   municipality?: Municipality;
   maxRentPaisa?: number;
   q?: string;
@@ -131,6 +136,9 @@ export interface ApiHealthStatus {
 
 export interface CreateListingInput {
   category: ListingCategory;
+  listingPurpose?: ListingPurpose;
+  areaLabel?: string | null;
+  roadAccess?: string | null;
   title: string;
   municipality: Municipality;
   toleLandmark?: string;
@@ -164,6 +172,9 @@ export interface ListingContactResult {
 
 export interface UpdateListingInput {
   title?: string;
+  listingPurpose?: ListingPurpose;
+  areaLabel?: string | null;
+  roadAccess?: string | null;
   rentPaisa?: number;
   description?: string;
   secondaryAddress?: string;
@@ -519,6 +530,167 @@ export const SAMPLE_LISTINGS: RoomListing[] = [
     },
     createdAt: '2026-12-06T00:00:00.000Z',
   },
+
+  // House & Land (Sale & Rent)
+  {
+    id: '55555555-5555-4555-8555-555555555551',
+    ownerId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    category: 'house',
+    listingPurpose: 'sale',
+    areaLabel: '4.5 Aana',
+    roadAccess: '16 ft pitched',
+    title: '2.5-Storey Modern House in Imadol',
+    municipality: 'Lalitpur',
+    toleLandmark: 'Imadol Tempo Park, Ward 1',
+    description: 'South-east facing modern home with modular kitchen, car parking, and underground reserve tank.',
+    rentPaisa: 2_850_000_000,
+    latitude: 27.6584,
+    longitude: 85.3442,
+    captureSource: 'camera',
+    photoUrl: null,
+    maskedPhone: '98********',
+    priceSignal: 'fair_price',
+    estimatedWalkMinutes: null,
+    waterSupply: '24_7',
+    hasInverter: true,
+    hasBikeParking: true,
+    details: {
+      roomCount: '5 Bedrooms',
+      washroomType: '4 Washrooms',
+      waterFacility: '24/7 Water + Boring',
+      floorOrMeals: '2.5 Storeys',
+      amenities: ['Car Parking', 'Bike Parking', 'Solar / Inverter Backup', 'Modular Kitchen'],
+      secondaryAddress: 'Imadol Tempo Park, Ward 1',
+      houseRules: 'Lalpurja verified. Direct owner negotiation.',
+    },
+    createdAt: '2026-12-06T00:00:00.000Z',
+  },
+  {
+    id: '55555555-5555-4555-8555-555555555552',
+    ownerId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    category: 'house',
+    listingPurpose: 'rent',
+    areaLabel: '6 Aana',
+    roadAccess: '20 ft road',
+    title: '3BHK Independent Bungalow in Budhanilkantha',
+    municipality: 'Kathmandu',
+    toleLandmark: 'Golfutar Main Road, Budhanilkantha',
+    description: 'Quiet residential compound with garden lawn, parking for 2 cars, and solar hot water.',
+    rentPaisa: 6_500_000,
+    latitude: 27.7689,
+    longitude: 85.3564,
+    captureSource: 'camera',
+    photoUrl: null,
+    maskedPhone: '98********',
+    priceSignal: 'fair_price',
+    estimatedWalkMinutes: null,
+    waterSupply: '24_7',
+    hasInverter: true,
+    hasBikeParking: true,
+    details: {
+      roomCount: '3 BHK Bungalow',
+      washroomType: '3 Washrooms',
+      waterFacility: '24/7 Water Supply',
+      floorOrMeals: 'Independent Villa',
+      amenities: ['Garden Lawn', 'Car Parking', 'Bike Parking', 'Solar / Inverter Backup'],
+      secondaryAddress: 'Golfutar Main Road, Budhanilkantha',
+      houseRules: 'Family or diplomatic staff preferred.',
+    },
+    createdAt: '2026-12-06T00:00:00.000Z',
+  },
+  {
+    id: '55555555-5555-4555-8555-555555555553',
+    ownerId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    category: 'house',
+    listingPurpose: 'sale',
+    areaLabel: '5.5 Aana',
+    roadAccess: '20 ft blacktop road',
+    title: 'Newly Built Semi-Commercial House near Lakeside',
+    municipality: 'Pokhara',
+    toleLandmark: 'Lakeside Street 14, Ward 6',
+    description: 'Ground-floor shutter space plus 2 residential floors walking distance from Phewa Lake.',
+    rentPaisa: 3_400_000_000,
+    latitude: 28.2094,
+    longitude: 83.9596,
+    captureSource: 'camera',
+    photoUrl: null,
+    maskedPhone: '98********',
+    priceSignal: 'fair_price',
+    estimatedWalkMinutes: null,
+    waterSupply: '24_7',
+    hasInverter: true,
+    hasBikeParking: true,
+    details: {
+      roomCount: '6 Rooms + Shutter',
+      washroomType: '4 Washrooms',
+      waterFacility: '24/7 Water + Boring',
+      floorOrMeals: '3 Storeys',
+      amenities: ['Commercial Shutter', 'Car Parking', 'Bike Parking', 'Solar / Inverter Backup'],
+      secondaryAddress: 'Lakeside Street 14, Ward 6',
+      houseRules: 'Suitable for boutique guesthouse or residence.',
+    },
+    createdAt: '2026-12-06T00:00:00.000Z',
+  },
+  {
+    id: '55555555-5555-4555-8555-555555555554',
+    ownerId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    category: 'land',
+    listingPurpose: 'sale',
+    areaLabel: '5 Aana',
+    roadAccess: '13 ft pitched road',
+    title: 'Residential Corner Plot in Suryabinayak',
+    municipality: 'Bhaktapur',
+    toleLandmark: 'Suryabinayak Ganesh Road, Ward 6',
+    description: 'Flat rectangular corner ghaderi with dual-side road access, ready for immediate construction.',
+    rentPaisa: 1_650_000_000,
+    latitude: 27.6638,
+    longitude: 85.4265,
+    captureSource: 'camera',
+    photoUrl: null,
+    maskedPhone: '98********',
+    priceSignal: 'fair_price',
+    estimatedWalkMinutes: null,
+    waterSupply: 'scheduled',
+    hasInverter: false,
+    hasBikeParking: false,
+    details: {
+      waterFacility: 'Municipal Line Nearby',
+      amenities: ['Corner Plot', 'Flat Terrain', 'Electricity Pole Nearby'],
+      secondaryAddress: 'Suryabinayak Ganesh Road, Ward 6',
+      houseRules: 'Clear Lalpurja & Napi trace available.',
+    },
+    createdAt: '2026-12-06T00:00:00.000Z',
+  },
+  {
+    id: '55555555-5555-4555-8555-555555555555',
+    ownerId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    category: 'land',
+    listingPurpose: 'sale',
+    areaLabel: '10 Dhur',
+    roadAccess: '24 ft highway access',
+    title: 'Highway-Side Investment Plot in Bharatpur',
+    municipality: 'Chitwan',
+    toleLandmark: 'Bharatpur Bypass Road, Chitwan',
+    description: 'Prime commercial/residential front land on bypass corridor with 24 ft wide blacktop road.',
+    rentPaisa: 1_150_000_000,
+    latitude: 27.6762,
+    longitude: 84.4358,
+    captureSource: 'camera',
+    photoUrl: null,
+    maskedPhone: '98********',
+    priceSignal: 'fair_price',
+    estimatedWalkMinutes: null,
+    waterSupply: '24_7',
+    hasInverter: false,
+    hasBikeParking: false,
+    details: {
+      waterFacility: 'Boring Water Ready',
+      amenities: ['Highway Frontage', 'Commercial Potential', 'Flat Terrain'],
+      secondaryAddress: 'Bharatpur Bypass Road, Chitwan',
+      houseRules: 'Immediate name transfer possible.',
+    },
+    createdAt: '2026-12-06T00:00:00.000Z',
+  },
 ];
 
 export function getSecondaryAddress(listing: Pick<RoomListing, 'municipality' | 'toleLandmark' | 'details'>): string {
@@ -527,16 +699,24 @@ export function getSecondaryAddress(listing: Pick<RoomListing, 'municipality' | 
 }
 
 export function getListingKeySpecs(listing: RoomListing): string[] {
-  const d = listing.details;
-  if (!d) return [];
   const specs: string[] = [];
-  const primary = listing.category === 'hostel' ? d.seaterType ?? d.roomCount : d.roomCount ?? d.seaterType;
-  if (primary) specs.push(primary);
-  if (d.washroomType) specs.push(d.washroomType);
-  if (listing.category === 'hostel' && d.floorOrMeals) {
-    specs.push(d.floorOrMeals);
-  } else if (d.waterFacility) {
-    specs.push(d.waterFacility);
+  if (listing.areaLabel?.trim()) {
+    specs.push(listing.areaLabel.trim());
+  }
+  if (listing.roadAccess?.trim()) {
+    specs.push(listing.roadAccess.trim());
+  }
+  const d = listing.details;
+  if (d) {
+    const primary =
+      listing.category === 'hostel' ? d.seaterType ?? d.roomCount : d.roomCount ?? d.seaterType;
+    if (primary) specs.push(primary);
+    if (d.washroomType) specs.push(d.washroomType);
+    if (listing.category === 'hostel' && d.floorOrMeals) {
+      specs.push(d.floorOrMeals);
+    } else if (d.waterFacility) {
+      specs.push(d.waterFacility);
+    }
   }
   return specs.slice(0, 3);
 }
@@ -649,6 +829,13 @@ export function filterSampleListings(filters: ListingFilters): RoomListing[] {
     return next;
   }).filter((item) => {
     if (filters.category && item.category !== filters.category) return false;
+    if (
+      filters.listingPurpose &&
+      (item.listingPurpose ?? (item.category === 'land' ? 'sale' : 'rent')) !==
+        filters.listingPurpose
+    ) {
+      return false;
+    }
     if (filters.municipality && item.municipality !== filters.municipality) return false;
     if (filters.maxRentPaisa !== undefined && item.rentPaisa > filters.maxRentPaisa) return false;
     if (filters.q) {
@@ -721,7 +908,45 @@ function handleAuthResponseStatus(status: number): void {
 }
 
 export function formatCategoryLabel(category: ListingCategory): string {
-  return category === 'room_flat' ? 'Room / Flat' : 'Hostel';
+  if (category === 'room_flat') return 'Room / Flat';
+  if (category === 'hostel') return 'Hostel';
+  if (category === 'house') return 'House';
+  return 'Land';
+}
+
+export function formatCategoryPurposeBadge(
+  category: ListingCategory,
+  purpose?: ListingPurpose | null,
+): string {
+  const resolvedPurpose = purpose ?? (category === 'land' ? 'sale' : 'rent');
+  if (category === 'house') {
+    return resolvedPurpose === 'sale' ? 'House • Sale' : 'House • Rent';
+  }
+  if (category === 'land') {
+    return resolvedPurpose === 'rent' ? 'Land • Rent' : 'Land • Sale';
+  }
+  return formatCategoryLabel(category);
+}
+
+export interface LatestListingMeta {
+  totalCount: number;
+  latestCreatedAt: string | null;
+  latestId: string | null;
+  newCount: number;
+}
+
+export async function fetchLatestListingMeta(
+  since?: string | null,
+  signal?: AbortSignal,
+): Promise<LatestListingMeta> {
+  const query = since ? `?since=${encodeURIComponent(since)}` : '';
+  const response = await fetch(`${API_BASE_URL}/api/v1/listings/latest-meta${query}`, {
+    signal,
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to check latest listings (${response.status})`);
+  }
+  return (await response.json()) as LatestListingMeta;
 }
 
 const DEFAULT_MAX_ATTEMPTS = 4;
@@ -830,6 +1055,7 @@ export async function fetchListings(
   const params = new URLSearchParams();
   params.set('limit', String(filters.limit ?? 50));
   if (filters.category) params.set('category', filters.category);
+  if (filters.listingPurpose) params.set('listingPurpose', filters.listingPurpose);
   if (filters.municipality) params.set('municipality', filters.municipality);
   if (filters.maxRentPaisa !== undefined) params.set('maxRentPaisa', String(filters.maxRentPaisa));
   if (filters.q?.trim()) params.set('q', filters.q.trim());

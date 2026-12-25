@@ -8,6 +8,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   Text,
   TextInput,
@@ -27,7 +28,8 @@ import {
   deleteListing,
   fetchListings,
   fetchMyListings,
-  formatCategoryLabel,
+  formatCategoryPurposeBadge,
+  type ListingPurpose,
   resolveRentalEssentials,
   SAMPLE_LISTINGS,
   type RoomListing,
@@ -35,7 +37,7 @@ import {
   type WaterSupply,
 } from '@/lib/listings';
 import { useListingsCache } from '@/lib/listings-cache';
-import { formatPaisaToNpr, parseNprToPaisa } from '@/lib/money';
+import { formatListingPrice, parseNprToPaisa } from '@/lib/money';
 import { useSavedListings } from '@/lib/saved-listings';
 
 export default function MyListingsScreen() {
@@ -53,12 +55,16 @@ export default function MyListingsScreen() {
   const [guestCatalog, setGuestCatalog] = useState<RoomListing[]>(SAMPLE_LISTINGS);
   const [guestCatalogLoading, setGuestCatalogLoading] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [togglingRentId, setTogglingRentId] = useState<string | null>(null);
   const [editingListing, setEditingListing] = useState<RoomListing | null>(null);
   const [editTitle, setEditTitle] = useState('');
+  const [editPurpose, setEditPurpose] = useState<ListingPurpose>('rent');
+  const [editAreaLabel, setEditAreaLabel] = useState('');
+  const [editRoadAccess, setEditRoadAccess] = useState('');
   const [editRentNpr, setEditRentNpr] = useState('');
   const [editSecondaryAddress, setEditSecondaryAddress] = useState('');
   const [editDescription, setEditDescription] = useState('');
@@ -73,6 +79,11 @@ export default function MyListingsScreen() {
     const essentials = resolveRentalEssentials(listing);
     setEditingListing(listing);
     setEditTitle(listing.title);
+    setEditPurpose(
+      listing.listingPurpose ?? (listing.category === 'land' ? 'sale' : 'rent'),
+    );
+    setEditAreaLabel(listing.areaLabel ?? '');
+    setEditRoadAccess(listing.roadAccess ?? '');
     setEditRentNpr(String(paisaToWholeNpr(listing.rentPaisa)));
     setEditSecondaryAddress(listing.details?.secondaryAddress ?? listing.toleLandmark ?? '');
     setEditDescription(listing.description ?? '');
@@ -122,13 +133,20 @@ export default function MyListingsScreen() {
         editingListing.id,
         {
           title: trimmedTitle,
+          ...(editingListing.category === 'house' || editingListing.category === 'land'
+            ? {
+                listingPurpose: editPurpose,
+                areaLabel: editAreaLabel.trim() || null,
+                roadAccess: editRoadAccess.trim() || null,
+              }
+            : {}),
           rentPaisa: parsedRentPaisa,
           secondaryAddress: editSecondaryAddress.trim(),
           description: editDescription.trim(),
           waterSupply: editWaterSupply,
           hasInverter: editHasInverter,
           hasBikeParking: editHasBikeParking,
-          curfewTime: editCurfewTime,
+          curfewTime: editingListing.category === 'land' ? null : editCurfewTime,
         },
         token,
       );
@@ -183,6 +201,23 @@ export default function MyListingsScreen() {
   useEffect(() => {
     void loadGuestCatalog();
   }, [loadGuestCatalog]);
+
+  const handlePullRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      if (activeTab === 'saved') {
+        if (token) {
+          await refreshSaved();
+        } else {
+          await loadGuestCatalog();
+        }
+      } else {
+        await loadMine();
+      }
+    } finally {
+      setRefreshing(false);
+    }
+  }, [activeTab, loadGuestCatalog, loadMine, refreshSaved, token]);
 
   const displayedSavedListings: RoomListing[] = (() => {
     if (token && user) {
@@ -246,7 +281,18 @@ export default function MyListingsScreen() {
       <TempleSkylineBackdrop />
       <ScrollView
         style={{ flex: 1, zIndex: 1 }}
+        alwaysBounceVertical
+        overScrollMode="always"
         keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void handlePullRefresh()}
+            tintColor="#A71930"
+            colors={['#A71930']}
+            progressBackgroundColor="#FFFFFF"
+          />
+        }
         contentContainerStyle={{
           alignItems: 'center',
           paddingHorizontal: 14,
@@ -635,7 +681,10 @@ export default function MyListingsScreen() {
                                 paddingVertical: 3,
                               }}>
                               <Text style={{ fontSize: 11, fontWeight: '600', color: '#A71930' }}>
-                                {formatCategoryLabel(listing.category)}
+                                {formatCategoryPurposeBadge(
+                                  listing.category,
+                                  listing.listingPurpose,
+                                )}
                               </Text>
                             </View>
                             <View
@@ -676,7 +725,7 @@ export default function MyListingsScreen() {
                               fontWeight: '800',
                               color: '#A71930',
                             }}>
-                            {formatPaisaToNpr(listing.rentPaisa)}/mo
+                            {formatListingPrice(listing.rentPaisa, listing.listingPurpose)}
                           </Text>
                         </View>
 
@@ -907,15 +956,108 @@ export default function MyListingsScreen() {
                 />
               </View>
 
+              {(editingListing?.category === 'house' || editingListing?.category === 'land') && (
+                <View style={{ gap: 10 }}>
+                  <View style={{ gap: 4 }}>
+                    <Text style={{ fontSize: 12, fontWeight: '600', color: '#5C5454' }}>
+                      Listing Purpose
+                    </Text>
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      {(
+                        [
+                          { id: 'rent', label: 'For Rent' },
+                          { id: 'sale', label: 'For Sale' },
+                        ] as const
+                      ).map((opt) => {
+                        const active = editPurpose === opt.id;
+                        return (
+                          <Pressable
+                            key={opt.id}
+                            onPress={() => setEditPurpose(opt.id)}
+                            style={{
+                              minHeight: 42,
+                              flex: 1,
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              borderRadius: 12,
+                              borderWidth: 1,
+                              borderColor: active ? '#A71930' : '#EADDDD',
+                              backgroundColor: active ? '#A71930' : '#FAF6F6',
+                            }}>
+                            <Text
+                              style={{
+                                fontSize: 13,
+                                fontWeight: '700',
+                                color: active ? '#FFFFFF' : '#242424',
+                              }}>
+                              {opt.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: '#5C5454' }}>
+                        Area (e.g., 4.5 Aana)
+                      </Text>
+                      <TextInput
+                        value={editAreaLabel}
+                        onChangeText={setEditAreaLabel}
+                        placeholder="e.g., 4.5 Aana"
+                        placeholderTextColor="#8E8484"
+                        maxLength={40}
+                        style={{
+                          minHeight: 44,
+                          borderRadius: 12,
+                          borderWidth: 1,
+                          borderColor: '#EADDDD',
+                          backgroundColor: '#FAF6F6',
+                          paddingHorizontal: 12,
+                          paddingVertical: 10,
+                          fontSize: 14,
+                          color: '#242424',
+                        }}
+                      />
+                    </View>
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: '#5C5454' }}>
+                        Road Access
+                      </Text>
+                      <TextInput
+                        value={editRoadAccess}
+                        onChangeText={setEditRoadAccess}
+                        placeholder="e.g., 13 ft pitched"
+                        placeholderTextColor="#8E8484"
+                        maxLength={60}
+                        style={{
+                          minHeight: 44,
+                          borderRadius: 12,
+                          borderWidth: 1,
+                          borderColor: '#EADDDD',
+                          backgroundColor: '#FAF6F6',
+                          paddingHorizontal: 12,
+                          paddingVertical: 10,
+                          fontSize: 14,
+                          color: '#242424',
+                        }}
+                      />
+                    </View>
+                  </View>
+                </View>
+              )}
+
               <View style={{ gap: 4 }}>
                 <Text style={{ fontSize: 12, fontWeight: '600', color: '#5C5454' }}>
-                  Monthly Rent (Rs.)
+                  {editPurpose === 'sale' ? 'Total Asking Price (Rs.)' : 'Monthly Rent (Rs.)'}
                 </Text>
                 <TextInput
                   value={editRentNpr}
                   onChangeText={setEditRentNpr}
                   keyboardType="numeric"
-                  placeholder="e.g., 12000"
+                  placeholder={editPurpose === 'sale' ? 'e.g., 28500000' : 'e.g., 12000'}
                   placeholderTextColor="#8E8484"
                   style={{
                     minHeight: 44,

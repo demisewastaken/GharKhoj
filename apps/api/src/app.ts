@@ -138,7 +138,7 @@ export async function buildApp(env: AppEnv, options: BuildAppOptions = {}): Prom
     });
   }
 
-  await ensureListingsSchema(db);
+  await ensureListingsSchema(db, { seedDefaults: env.NODE_ENV !== 'test' });
 
   const otpService = new OtpService(db, {
     hashSecret: env.JWT_SECRET,

@@ -159,50 +159,52 @@ export function RentalEssentialsEditor({
         </View>
       </View>
 
-      {/* Gate Curfew (visible for Hostel and optional for Room/Flat) */}
-      <View style={{ gap: 6 }}>
-        <Text
-          style={{
-            fontSize: 11,
-            fontWeight: '700',
-            letterSpacing: 0.6,
-            textTransform: 'uppercase',
-            color: '#5C5454',
-          }}>
-          {isHostel ? 'Hostel Gate Curfew' : 'Gate Curfew (Optional)'}
-        </Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {CURFEW_OPTIONS.map((opt) => {
-            const active =
-              (opt === 'No Curfew' && (!curfewTime || curfewTime === 'No Curfew')) ||
-              curfewTime === opt;
-            return (
-              <Pressable
-                key={opt}
-                onPress={() => onChangeCurfewTime(opt)}
-                style={{
-                  minHeight: 42,
-                  justifyContent: 'center',
-                  borderRadius: 999,
-                  borderWidth: 1,
-                  borderColor: active ? '#A71930' : '#EADDDD',
-                  backgroundColor: active ? '#A71930' : '#FFFFFF',
-                  paddingHorizontal: 14,
-                  paddingVertical: 8,
-                }}>
-                <Text
+      {/* Gate Curfew (hidden for Land plots, visible for Hostel and optional for Room/Flat/House) */}
+      {category !== 'land' && (
+        <View style={{ gap: 6 }}>
+          <Text
+            style={{
+              fontSize: 11,
+              fontWeight: '700',
+              letterSpacing: 0.6,
+              textTransform: 'uppercase',
+              color: '#5C5454',
+            }}>
+            {isHostel ? 'Hostel Gate Curfew' : 'Gate Curfew (Optional)'}
+          </Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {CURFEW_OPTIONS.map((opt) => {
+              const active =
+                (opt === 'No Curfew' && (!curfewTime || curfewTime === 'No Curfew')) ||
+                curfewTime === opt;
+              return (
+                <Pressable
+                  key={opt}
+                  onPress={() => onChangeCurfewTime(opt)}
                   style={{
-                    fontSize: 12,
-                    fontWeight: '600',
-                    color: active ? '#FFFFFF' : '#242424',
+                    minHeight: 42,
+                    justifyContent: 'center',
+                    borderRadius: 999,
+                    borderWidth: 1,
+                    borderColor: active ? '#A71930' : '#EADDDD',
+                    backgroundColor: active ? '#A71930' : '#FFFFFF',
+                    paddingHorizontal: 14,
+                    paddingVertical: 8,
                   }}>
-                  {opt}
-                </Text>
-              </Pressable>
-            );
-          })}
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      fontWeight: '600',
+                      color: active ? '#FFFFFF' : '#242424',
+                    }}>
+                    {opt}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
-      </View>
+      )}
     </View>
   );
 }

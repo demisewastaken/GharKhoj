@@ -35,9 +35,12 @@ interface MemOtp {
 interface MemListing {
   id: string;
   owner_id: string;
-  category: 'room_flat' | 'hostel';
+  category: 'room_flat' | 'hostel' | 'house' | 'land';
+  listing_purpose: 'rent' | 'sale';
+  area_label: string | null;
+  road_access: string | null;
   title: string;
-  municipality: 'Kathmandu' | 'Lalitpur' | 'Pokhara' | 'Bhaktapur';
+  municipality: 'Kathmandu' | 'Lalitpur' | 'Pokhara' | 'Bhaktapur' | 'Chitwan';
   tole_landmark: string;
   description: string;
   rent_paisa: string;
@@ -78,8 +81,16 @@ class InMemoryDb implements QueryableDb {
   mediaBlobs = new Map<string, { content_type: string; data: Buffer }>();
 
   private medianFor(municipality: string, category: string): number | null {
+    if (category !== 'room_flat' && category !== 'hostel') {
+      return null;
+    }
     const rents = this.listings
-      .filter((l) => l.municipality === municipality && l.category === category)
+      .filter(
+        (l) =>
+          l.municipality === municipality &&
+          l.category === category &&
+          l.listing_purpose === 'rent',
+      )
       .map((l) => Number.parseInt(l.rent_paisa, 10));
     return medianOf(rents);
   }
@@ -95,8 +106,8 @@ class InMemoryDb implements QueryableDb {
     }
 
     if (
-      sql.startsWith('ALTER TABLE listings ADD COLUMN IF NOT EXISTS') ||
-      sql.startsWith('ALTER TABLE users ADD COLUMN IF NOT EXISTS') ||
+      sql.startsWith('ALTER TABLE listings') ||
+      sql.startsWith('ALTER TABLE users') ||
       sql.startsWith('CREATE TABLE IF NOT EXISTS media_blobs') ||
       sql.startsWith('CREATE TABLE IF NOT EXISTS saved_listings') ||
       sql.startsWith('CREATE INDEX IF NOT EXISTS idx_saved_listings_user_created')
@@ -316,6 +327,9 @@ class InMemoryDb implements QueryableDb {
       const [
         ownerId,
         category,
+        listingPurpose,
+        areaLabel,
+        roadAccess,
         title,
         municipality,
         toleLandmark,
@@ -336,9 +350,12 @@ class InMemoryDb implements QueryableDb {
         curfewTime,
       ] = values as [
         string,
-        'room_flat' | 'hostel',
+        'room_flat' | 'hostel' | 'house' | 'land',
+        'rent' | 'sale',
+        string | null,
+        string | null,
         string,
-        'Kathmandu' | 'Lalitpur' | 'Pokhara' | 'Bhaktapur',
+        'Kathmandu' | 'Lalitpur' | 'Pokhara' | 'Bhaktapur' | 'Chitwan',
         string,
         string,
         number,
@@ -360,6 +377,9 @@ class InMemoryDb implements QueryableDb {
         id: crypto.randomUUID(),
         owner_id: ownerId,
         category,
+        listing_purpose: listingPurpose ?? 'rent',
+        area_label: areaLabel ?? null,
+        road_access: roadAccess ?? null,
         title,
         municipality,
         tole_landmark: toleLandmark,
@@ -384,6 +404,41 @@ class InMemoryDb implements QueryableDb {
       };
       this.listings.push(row);
       return { rows: [row as unknown as R], rowCount: 1, command: 'INSERT', oid: 0, fields: [] };
+    }
+
+    if (sql.includes('AS total_count') && sql.includes('AS latest_created_at')) {
+      const available = this.listings
+        .filter((l) => !l.is_rented)
+        .sort((a, b) => b.created_at.getTime() - a.created_at.getTime());
+      const newest = available[0] ?? null;
+      return {
+        rows: [
+          {
+            total_count: available.length,
+            latest_created_at: newest ? newest.created_at : null,
+            latest_id: newest ? newest.id : null,
+          } as unknown as R,
+        ],
+        rowCount: 1,
+        command: 'SELECT',
+        oid: 0,
+        fields: [],
+      };
+    }
+
+    if (sql.includes('AS new_count FROM listings')) {
+      const [since] = values as [string];
+      const sinceMs = new Date(since).getTime();
+      const count = this.listings.filter(
+        (l) => !l.is_rented && l.created_at.getTime() > sinceMs,
+      ).length;
+      return {
+        rows: [{ new_count: count } as unknown as R],
+        rowCount: 1,
+        command: 'SELECT',
+        oid: 0,
+        fields: [],
+      };
     }
 
     if (sql.startsWith('SELECT PERCENTILE_CONT(0.5)')) {
@@ -516,6 +571,12 @@ class InMemoryDb implements QueryableDb {
         const paramIdx = Number(match[2]) - 1;
         const val = values[paramIdx];
         if (col === 'title') listing.title = String(val);
+        else if (col === 'listing_purpose') listing.listing_purpose = val as 'rent' | 'sale';
+        else if (col === 'area_label') {
+          listing.area_label = val === null ? null : String(val);
+        } else if (col === 'road_access') {
+          listing.road_access = val === null ? null : String(val);
+        }
         else if (col === 'rent_paisa') listing.rent_paisa = String(val);
         else if (col === 'description') listing.description = String(val);
         else if (col === 'details') {
@@ -634,6 +695,9 @@ class InMemoryDb implements QueryableDb {
       const hasBikeParkingFilter = sql.includes('l.has_bike_parking = TRUE');
       const noCurfewFilter = sql.includes("LOWER(l.curfew_time) = 'no curfew'");
       const category = sql.includes('l.category = $') ? (values[idx++] as string) : undefined;
+      const listingPurpose = sql.includes('l.listing_purpose = $')
+        ? (values[idx++] as string)
+        : undefined;
       const municipality = sql.includes('l.municipality = $') ? (values[idx++] as string) : undefined;
       const maxRentPaisa = sql.includes('l.rent_paisa <= $') ? (values[idx++] as number) : undefined;
       const qPattern = sql.includes('l.title ILIKE $')
@@ -681,6 +745,7 @@ class InMemoryDb implements QueryableDb {
             return false;
           }
           if (category && item.category !== category) return false;
+          if (listingPurpose && item.listing_purpose !== listingPurpose) return false;
           if (municipality && item.municipality !== municipality) return false;
           if (maxRentPaisa !== undefined && Number.parseInt(item.rent_paisa, 10) > maxRentPaisa) {
             return false;
@@ -2061,6 +2126,148 @@ test('Expired OTP returns 410 OTP_EXPIRED and purges the expired row', async () 
     assert.equal(verifyRes.json().code, 'OTP_EXPIRED');
     assert.match(verifyRes.json().error, /expired/i);
     assert.equal(db.otps.length, 0);
+  } finally {
+    await app.close();
+    await rm(uploadDir, { recursive: true, force: true });
+  }
+});
+
+test('House and Land categories support Crore-scale BIGINT prices and /listings/latest-meta tracks new listings', async () => {
+  const uploadDir = await mkdtemp(path.join(os.tmpdir(), 'gharkhoj-house-land-'));
+  const db = new InMemoryDb();
+  const testEnv: AppEnv = {
+    NODE_ENV: 'test',
+    HOST: '127.0.0.1',
+    PORT: 0,
+    DATABASE_URL: 'postgres://localhost/test',
+    DATABASE_SSL: 'false',
+    JWT_SECRET: 'test-secret-minimum-16-chars',
+    CORS_ORIGINS: 'http://localhost:8081',
+    WHATSAPP_ACCESS_TOKEN: '',
+    WHATSAPP_PHONE_NUMBER_ID: '',
+    WHATSAPP_OTP_TEMPLATE: 'authentication',
+    UPLOAD_DIR: uploadDir,
+    S3_BUCKET: '',
+    S3_ENDPOINT: '',
+    S3_REGION: 'auto',
+    S3_ACCESS_KEY_ID: '',
+    S3_SECRET_ACCESS_KEY: '',
+    S3_PUBLIC_BASE_URL: '',
+  };
+  const { app } = await buildApp(testEnv, {
+    db,
+    otpRateLimiter: new SlidingWindowRateLimiter(10, 60_000),
+  });
+
+  try {
+    const otpReq = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/request-otp',
+      payload: { phoneE164: '+9779823456789' },
+    });
+    const verifyRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/verify-otp',
+      payload: {
+        phoneE164: '+9779823456789',
+        code: otpReq.json().devOtp as string,
+      },
+    });
+    const token = verifyRes.json().token as string;
+
+    // Initial latest-meta should be empty
+    const emptyMeta = await app.inject({
+      method: 'GET',
+      url: '/api/v1/listings/latest-meta',
+    });
+    assert.equal(emptyMeta.statusCode, 200);
+    assert.equal(emptyMeta.json().totalCount, 0);
+    assert.equal(emptyMeta.json().latestCreatedAt, null);
+    assert.equal(emptyMeta.json().newCount, 0);
+
+    const photoHouse = await createPatternImageBase64('rings');
+    const photoLand = await createPatternImageBase64('waves');
+
+    // 2.85 Crore NPR = 28,500,000 NPR = 2,850,000,000 paisa (> 32-bit signed INT max)
+    const houseRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/listings',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        category: 'house',
+        listingPurpose: 'sale',
+        areaLabel: '4.5 Aana',
+        roadAccess: '16 ft pitched',
+        title: '2.5-Storey Modern House in Imadol',
+        municipality: 'Lalitpur',
+        toleLandmark: 'Imadol Tempo Park',
+        description: 'Modern home with modular kitchen.',
+        rentPaisa: 2_850_000_000,
+        latitude: 27.6584,
+        longitude: 85.3442,
+        captureSource: 'camera',
+        photoBase64: photoHouse,
+        details: { amenities: ['Car Parking'] },
+      },
+    });
+    assert.equal(houseRes.statusCode, 201, houseRes.body);
+    const house = houseRes.json();
+    assert.equal(house.category, 'house');
+    assert.equal(house.listingPurpose, 'sale');
+    assert.equal(house.areaLabel, '4.5 Aana');
+    assert.equal(house.roadAccess, '16 ft pitched');
+    assert.equal(house.rentPaisa, 2_850_000_000);
+    assert.equal(house.priceSignal, 'fair_price');
+
+    const baselineSince = new Date(Date.now() - 500).toISOString();
+
+    const landRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/listings',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        category: 'land',
+        listingPurpose: 'sale',
+        areaLabel: '10 Dhur',
+        roadAccess: '24 ft highway access',
+        title: 'Highway-Side Investment Plot in Bharatpur',
+        municipality: 'Chitwan',
+        toleLandmark: 'Bharatpur Bypass Road',
+        description: 'Prime highway plot.',
+        rentPaisa: 1_150_000_000,
+        latitude: 27.6762,
+        longitude: 84.4358,
+        captureSource: 'camera',
+        photoBase64: photoLand,
+        details: { amenities: ['Highway Frontage'] },
+      },
+    });
+    assert.equal(landRes.statusCode, 201, landRes.body);
+    const land = landRes.json();
+    assert.equal(land.category, 'land');
+    assert.equal(land.municipality, 'Chitwan');
+    assert.equal(land.priceSignal, 'fair_price');
+
+    const filterLand = await app.inject({
+      method: 'GET',
+      url: '/api/v1/listings?category=land&listingPurpose=sale',
+    });
+    assert.equal(filterLand.statusCode, 200);
+    assert.equal(filterLand.json().items.length, 1);
+    assert.equal(filterLand.json().items[0].id, land.id);
+
+    // Move house timestamp strictly before baselineSince so latest-meta counts only the land post
+    db.listings.find((l) => l.id === house.id)!.created_at = new Date(Date.now() - 60_000);
+    db.listings.find((l) => l.id === land.id)!.created_at = new Date(Date.now() + 5_000);
+
+    const metaRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/listings/latest-meta?since=${encodeURIComponent(baselineSince)}`,
+    });
+    assert.equal(metaRes.statusCode, 200, metaRes.body);
+    assert.equal(metaRes.json().totalCount, 2);
+    assert.equal(metaRes.json().latestId, land.id);
+    assert.equal(metaRes.json().newCount, 1);
   } finally {
     await app.close();
     await rm(uploadDir, { recursive: true, force: true });

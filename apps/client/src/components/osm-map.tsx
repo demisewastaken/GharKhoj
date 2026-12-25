@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 
 import { getCampusLabel } from '@/lib/listings';
-import { formatPaisaToNpr } from '@/lib/money';
+import { formatListingPrice } from '@/lib/money';
 
 import { OSM_MAP_STYLE, type OsmMapProps } from './osm-map.types';
 
@@ -141,7 +141,7 @@ export function OsmMap({
                 />
                 <View>
                   <Text style={{ fontSize: 12, fontWeight: '700', color: '#FFFFFF' }}>
-                    {formatPaisaToNpr(item.rentPaisa)}/mo
+                    {formatListingPrice(item.rentPaisa, item.listingPurpose)}
                   </Text>
                   <Text style={{ fontSize: 10, fontWeight: '600', color: '#FCEBED' }}>
                     {item.maskedPhone}

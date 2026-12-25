@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -10,6 +10,7 @@ import {
   PanResponder,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   Text,
   useWindowDimensions,
@@ -34,7 +35,7 @@ import {
   computeHaversineMeters,
   fetchListingById,
   filterSampleListings,
-  formatCategoryLabel,
+  formatCategoryPurposeBadge,
   formatDistanceBadge,
   getCampusLabel,
   getSecondaryAddress,
@@ -43,7 +44,7 @@ import {
   type RoomListing,
 } from '@/lib/listings';
 import { useListingsCache } from '@/lib/listings-cache';
-import { formatPaisaToNpr } from '@/lib/money';
+import { formatListingPrice } from '@/lib/money';
 import { useSavedListings } from '@/lib/saved-listings';
 import { useUserLocation } from '@/lib/user-location';
 
@@ -142,6 +143,7 @@ export default function ListingDetailScreen() {
 
   const [listing, setListing] = useState<RoomListing | null>(cachedListing);
   const [loading, setLoading] = useState(!cachedListing);
+  const [refreshing, setRefreshing] = useState(false);
   const [contact, setContact] = useState<ListingContactResult | null>(null);
   const [revealingContact, setRevealingContact] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
@@ -375,6 +377,20 @@ export default function ListingDetailScreen() {
     };
   }, [listingId, selectedCampus, cachedListing, upsertListings]);
 
+  const handleRefresh = useCallback(async () => {
+    if (!listingId) return;
+    setRefreshing(true);
+    try {
+      const fetched = await fetchListingById(listingId, selectedCampus);
+      setListing(fetched);
+      upsertListings([fetched]);
+    } catch {
+      // Keep visible listing data when offline
+    } finally {
+      setRefreshing(false);
+    }
+  }, [listingId, selectedCampus, upsertListings]);
+
   function handleBackPress() {
     if (router.canGoBack()) {
       router.back();
@@ -570,7 +586,18 @@ export default function ListingDetailScreen() {
       <ScrollView
         ref={mainScrollRef}
         style={{ flex: 1 }}
+        alwaysBounceVertical
+        overScrollMode="always"
         nestedScrollEnabled
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void handleRefresh()}
+            tintColor="#A71930"
+            colors={['#A71930']}
+            progressBackgroundColor="#FFFFFF"
+          />
+        }
         contentContainerStyle={{
           alignItems: 'center',
           paddingHorizontal: 14,
@@ -908,7 +935,7 @@ export default function ListingDetailScreen() {
                   paddingVertical: 4,
                 }}>
                 <Text style={{ fontSize: 12, fontWeight: '600', color: '#A71930' }}>
-                  {formatCategoryLabel(listing.category)}
+                  {formatCategoryPurposeBadge(listing.category, listing.listingPurpose)}
                 </Text>
               </View>
               <View
@@ -1029,11 +1056,45 @@ export default function ListingDetailScreen() {
                   textTransform: 'uppercase',
                   color: '#5C5454',
                 }}>
-                Monthly Rent
+                {listing.listingPurpose === 'sale' ? 'Asking Price' : 'Monthly Rent'}
               </Text>
               <Text style={{ marginTop: 4, fontSize: 24, fontWeight: '800', color: '#A71930' }}>
-                {formatPaisaToNpr(listing.rentPaisa)}/mo
+                {formatListingPrice(listing.rentPaisa, listing.listingPurpose)}
               </Text>
+              {(listing.areaLabel || listing.roadAccess) && (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+                  {listing.areaLabel ? (
+                    <View
+                      style={{
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        borderColor: '#EADDDD',
+                        backgroundColor: '#FAF6F6',
+                        paddingHorizontal: 12,
+                        paddingVertical: 6,
+                      }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#242424' }}>
+                        Area: {listing.areaLabel}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {listing.roadAccess ? (
+                    <View
+                      style={{
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        borderColor: '#EADDDD',
+                        backgroundColor: '#FAF6F6',
+                        paddingHorizontal: 12,
+                        paddingVertical: 6,
+                      }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#242424' }}>
+                        Road: {listing.roadAccess}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              )}
             </View>
 
             <RentalEssentialsGrid listing={listing} />

@@ -11,11 +11,13 @@ import {
   createListing,
   HOSTEL_SPEC_OPTIONS,
   type ListingCategory,
+  type ListingPurpose,
   MUNICIPALITIES,
   type Municipality,
   ROOM_FLAT_SPEC_OPTIONS,
   type WaterSupply,
 } from '@/lib/listings';
+import { useListingsCache } from '@/lib/listings-cache';
 import { parseNprToPaisa } from '@/lib/money';
 
 const MAX_PHOTOS = 5;
@@ -99,6 +101,7 @@ export function CameraCapture() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { token, user } = useAuth();
+  const { announceUploadedListing } = useListingsCache();
   const [facing, setFacing] = useState<CameraType>('back');
   const [isSwitchingCamera, setIsSwitchingCamera] = useState(false);
   const [cameraNotice, setCameraNotice] = useState<string | null>(null);
@@ -115,6 +118,9 @@ export function CameraCapture() {
   const [gpsError, setGpsError] = useState<string | null>(null);
 
   const [category, setCategory] = useState<ListingCategory>('room_flat');
+  const [listingPurpose, setListingPurpose] = useState<ListingPurpose>('rent');
+  const [areaLabel, setAreaLabel] = useState('');
+  const [roadAccess, setRoadAccess] = useState('');
   const [title, setTitle] = useState('');
   const [municipality, setMunicipality] = useState<Municipality>('Kathmandu');
   const [secondaryAddress, setSecondaryAddress] = useState('');
@@ -334,6 +340,7 @@ export function CameraCapture() {
   function handleCategorySwitch(next: ListingCategory) {
     setCategory(next);
     if (next === 'room_flat') {
+      setListingPurpose('rent');
       setRoomOrSeater(ROOM_FLAT_SPEC_OPTIONS.rooms[0]);
       setWashroomType(ROOM_FLAT_SPEC_OPTIONS.washroom[0]);
       setWaterFacility(ROOM_FLAT_SPEC_OPTIONS.water[0]);
@@ -341,7 +348,8 @@ export function CameraCapture() {
       setAmenities(['Bike Parking', 'High-Speed Wi-Fi']);
       setHasBikeParking(true);
       setCurfewTime('No Curfew');
-    } else {
+    } else if (next === 'hostel') {
+      setListingPurpose('rent');
       setRoomOrSeater(HOSTEL_SPEC_OPTIONS.seater[1]);
       setWashroomType(HOSTEL_SPEC_OPTIONS.washroom[0]);
       setWaterFacility(HOSTEL_SPEC_OPTIONS.water[0]);
@@ -349,6 +357,20 @@ export function CameraCapture() {
       setAmenities(['Study Desk & Locker', 'High-Speed Wi-Fi']);
       setHasBikeParking(false);
       setCurfewTime('10:00 PM');
+    } else if (next === 'house') {
+      setListingPurpose('sale');
+      setRoomOrSeater(ROOM_FLAT_SPEC_OPTIONS.rooms[4]);
+      setWashroomType(ROOM_FLAT_SPEC_OPTIONS.washroom[2]);
+      setWaterFacility(ROOM_FLAT_SPEC_OPTIONS.water[0]);
+      setFloorOrMeals('2.5 Storeys');
+      setAmenities(['Car Parking', 'Bike Parking', 'Solar / Inverter Backup']);
+      setHasBikeParking(true);
+      setCurfewTime('No Curfew');
+    } else {
+      setListingPurpose('sale');
+      setAmenities(['Corner Plot', 'Flat Terrain']);
+      setHasBikeParking(false);
+      setCurfewTime(null);
     }
   }
 
@@ -565,8 +587,16 @@ export function CameraCapture() {
 
     setIsSubmitting(true);
     try {
-      await createListing(token, {
+      const created = await createListing(token, {
         category,
+        listingPurpose:
+          category === 'house' || category === 'land' ? listingPurpose : 'rent',
+        ...(category === 'house' || category === 'land'
+          ? {
+              areaLabel: areaLabel.trim() || null,
+              roadAccess: roadAccess.trim() || null,
+            }
+          : {}),
         title: title.trim(),
         municipality,
         toleLandmark: trimmedSecondaryAddress || `${municipality} (GPS Verified)`,
@@ -580,33 +610,43 @@ export function CameraCapture() {
         photoUrl: encodedPhotos[0] ?? null,
         photoUrls: encodedPhotos,
         details: {
-          ...(category === 'room_flat'
-            ? { roomCount: roomOrSeater }
-            : { seaterType: roomOrSeater }),
-          washroomType,
-          waterFacility,
-          floorOrMeals,
-          amenities,
+          ...(category === 'land'
+            ? {
+                waterFacility,
+                amenities,
+              }
+            : {
+                ...(category === 'hostel'
+                  ? { seaterType: roomOrSeater }
+                  : { roomCount: roomOrSeater }),
+                washroomType,
+                waterFacility,
+                floorOrMeals,
+                amenities,
+              }),
           ...(trimmedSecondaryAddress ? { secondaryAddress: trimmedSecondaryAddress } : {}),
           ...(houseRules.trim() ? { houseRules: houseRules.trim() } : {}),
         },
         waterSupply,
         hasInverter,
         hasBikeParking,
-        curfewTime,
+        curfewTime: category === 'land' ? null : curfewTime,
       });
 
+      announceUploadedListing(created);
       setCapturedPhotos([]);
       setShowForm(false);
       setTitle('');
       setSecondaryAddress('');
+      setAreaLabel('');
+      setRoadAccess('');
       setRentNpr('');
       setDescription('');
       setHouseRules('');
       setWaterSupply('24_7');
       setHasInverter(false);
-      setHasBikeParking(category === 'room_flat');
-      setCurfewTime(category === 'hostel' ? '10:00 PM' : 'No Curfew');
+      setHasBikeParking(category === 'room_flat' || category === 'house');
+      setCurfewTime(category === 'hostel' ? '10:00 PM' : category === 'land' ? null : 'No Curfew');
       router.push('/my-listings');
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Failed to publish listing.');
@@ -805,11 +845,13 @@ export function CameraCapture() {
               }}>
               Category
             </Text>
-            <View style={{ flexDirection: 'row', gap: 12 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {(
                 [
                   { id: 'room_flat', label: 'Room / Flat' },
                   { id: 'hostel', label: 'Hostel' },
+                  { id: 'house', label: 'House' },
+                  { id: 'land', label: 'Land' },
                 ] as const
               ).map((option) => (
                 <Pressable
@@ -817,6 +859,7 @@ export function CameraCapture() {
                   onPress={() => handleCategorySwitch(option.id)}
                   style={{
                     minHeight: 44,
+                    minWidth: '46%',
                     flex: 1,
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -824,6 +867,7 @@ export function CameraCapture() {
                     borderWidth: 1,
                     borderColor: category === option.id ? '#A71930' : '#EADDDD',
                     backgroundColor: category === option.id ? '#A71930' : '#FFFFFF',
+                    paddingHorizontal: 12,
                     paddingVertical: 10,
                   }}>
                   <Text
@@ -838,6 +882,121 @@ export function CameraCapture() {
               ))}
             </View>
           </View>
+
+          {(category === 'house' || category === 'land') && (
+            <View style={{ gap: 12 }}>
+              <View style={{ gap: 6 }}>
+                <Text
+                  style={{
+                    fontSize: 11,
+                    fontWeight: '700',
+                    letterSpacing: 0.6,
+                    textTransform: 'uppercase',
+                    color: '#5C5454',
+                  }}>
+                  Listing Purpose
+                </Text>
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                  {(
+                    [
+                      { id: 'rent', label: 'For Rent' },
+                      { id: 'sale', label: 'For Sale' },
+                    ] as const
+                  ).map((opt) => {
+                    const active = listingPurpose === opt.id;
+                    return (
+                      <Pressable
+                        key={opt.id}
+                        onPress={() => setListingPurpose(opt.id)}
+                        style={{
+                          minHeight: 44,
+                          flex: 1,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          borderRadius: 12,
+                          borderWidth: 1,
+                          borderColor: active ? '#A71930' : '#EADDDD',
+                          backgroundColor: active ? '#A71930' : '#FFFFFF',
+                        }}>
+                        <Text
+                          style={{
+                            fontSize: 14,
+                            fontWeight: '600',
+                            color: active ? '#FFFFFF' : '#242424',
+                          }}>
+                          {opt.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <View style={{ flex: 1, gap: 6 }}>
+                  <Text
+                    style={{
+                      fontSize: 11,
+                      fontWeight: '700',
+                      letterSpacing: 0.6,
+                      textTransform: 'uppercase',
+                      color: '#5C5454',
+                    }}>
+                    Area (e.g., 4.5 Aana)
+                  </Text>
+                  <TextInput
+                    value={areaLabel}
+                    onChangeText={setAreaLabel}
+                    placeholder="4.5 Aana / 10 Dhur"
+                    placeholderTextColor="#8E8484"
+                    maxLength={40}
+                    style={{
+                      fontSize: 15,
+                      minHeight: 44,
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: '#EADDDD',
+                      backgroundColor: '#FFFFFF',
+                      paddingHorizontal: 12,
+                      paddingVertical: 10,
+                      color: '#242424',
+                    }}
+                  />
+                </View>
+
+                <View style={{ flex: 1, gap: 6 }}>
+                  <Text
+                    style={{
+                      fontSize: 11,
+                      fontWeight: '700',
+                      letterSpacing: 0.6,
+                      textTransform: 'uppercase',
+                      color: '#5C5454',
+                    }}>
+                    Road Access
+                  </Text>
+                  <TextInput
+                    value={roadAccess}
+                    onChangeText={setRoadAccess}
+                    placeholder="13 ft pitched"
+                    placeholderTextColor="#8E8484"
+                    maxLength={60}
+                    style={{
+                      fontSize: 15,
+                      minHeight: 44,
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: '#EADDDD',
+                      backgroundColor: '#FFFFFF',
+                      paddingHorizontal: 12,
+                      paddingVertical: 10,
+                      color: '#242424',
+                    }}
+                  />
+                </View>
+              </View>
+            </View>
+          )}
 
           <View style={{ gap: 6 }}>
             <Text
@@ -951,13 +1110,19 @@ export function CameraCapture() {
                 textTransform: 'uppercase',
                 color: '#5C5454',
               }}>
-              Monthly Rent (NPR)
+              {(category === 'house' || category === 'land') && listingPurpose === 'sale'
+                ? 'Total Asking Price (NPR)'
+                : 'Monthly Rent (NPR)'}
             </Text>
             <TextInput
               value={rentNpr}
               onChangeText={setRentNpr}
               keyboardType="numeric"
-              placeholder="e.g., 8500"
+              placeholder={
+                (category === 'house' || category === 'land') && listingPurpose === 'sale'
+                  ? 'e.g., 28500000'
+                  : 'e.g., 8500'
+              }
               placeholderTextColor="#8E8484"
               style={{
                 fontSize: 16,
@@ -974,96 +1139,102 @@ export function CameraCapture() {
           </View>
 
           {/* Nepal-Specific Property Specifications */}
-          <View
-            style={{
-              gap: 16,
-              borderRadius: 12,
-              borderWidth: 1,
-              borderColor: '#EADDDD',
-              backgroundColor: '#FFFFFF',
-              padding: 16,
-            }}>
-            <Text
+          {category !== 'land' && (
+            <View
               style={{
-                fontSize: 12,
-                fontWeight: '800',
-                letterSpacing: 0.6,
-                textTransform: 'uppercase',
-                color: '#A71930',
+                gap: 16,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: '#EADDDD',
+                backgroundColor: '#FFFFFF',
+                padding: 16,
               }}>
-              {isHostel ? 'Hostel Specifications' : 'Room & Flat Specifications'}
-            </Text>
-
-            <SelectorPillGroup
-              label={isHostel ? 'Seater Type' : 'Rooms'}
-              options={isHostel ? HOSTEL_SPEC_OPTIONS.seater : ROOM_FLAT_SPEC_OPTIONS.rooms}
-              selected={roomOrSeater}
-              onSelect={setRoomOrSeater}
-            />
-
-            <SelectorPillGroup
-              label="Washroom"
-              options={isHostel ? HOSTEL_SPEC_OPTIONS.washroom : ROOM_FLAT_SPEC_OPTIONS.washroom}
-              selected={washroomType}
-              onSelect={setWashroomType}
-            />
-
-            <SelectorPillGroup
-              label="Water Facility"
-              options={isHostel ? HOSTEL_SPEC_OPTIONS.water : ROOM_FLAT_SPEC_OPTIONS.water}
-              selected={waterFacility}
-              onSelect={setWaterFacility}
-            />
-
-            <SelectorPillGroup
-              label={isHostel ? 'Meals' : 'Floor'}
-              options={isHostel ? HOSTEL_SPEC_OPTIONS.meals : ROOM_FLAT_SPEC_OPTIONS.floor}
-              selected={floorOrMeals}
-              onSelect={setFloorOrMeals}
-            />
-
-            <View style={{ gap: 8 }}>
               <Text
                 style={{
-                  fontSize: 11,
-                  fontWeight: '700',
+                  fontSize: 12,
+                  fontWeight: '800',
                   letterSpacing: 0.6,
                   textTransform: 'uppercase',
-                  color: '#5C5454',
+                  color: '#A71930',
                 }}>
-                Facilities &amp; Essentials (Multi-Select)
+                {isHostel
+                  ? 'Hostel Specifications'
+                  : category === 'house'
+                    ? 'House Specifications'
+                    : 'Room & Flat Specifications'}
               </Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {amenityOptions.map((item) => {
-                  const active = amenities.includes(item);
-                  return (
-                    <Pressable
-                      key={item}
-                      onPress={() => toggleAmenity(item)}
-                      style={{
-                        minHeight: 44,
-                        justifyContent: 'center',
-                        borderRadius: 999,
-                        borderWidth: 1,
-                        borderColor: active ? '#A71930' : '#EADDDD',
-                        backgroundColor: active ? '#A71930' : '#FFFFFF',
-                        paddingHorizontal: 14,
-                        paddingVertical: 8,
-                      }}>
-                      <Text
+
+              <SelectorPillGroup
+                label={isHostel ? 'Seater Type' : 'Rooms'}
+                options={isHostel ? HOSTEL_SPEC_OPTIONS.seater : ROOM_FLAT_SPEC_OPTIONS.rooms}
+                selected={roomOrSeater}
+                onSelect={setRoomOrSeater}
+              />
+
+              <SelectorPillGroup
+                label="Washroom"
+                options={isHostel ? HOSTEL_SPEC_OPTIONS.washroom : ROOM_FLAT_SPEC_OPTIONS.washroom}
+                selected={washroomType}
+                onSelect={setWashroomType}
+              />
+
+              <SelectorPillGroup
+                label="Water Facility"
+                options={isHostel ? HOSTEL_SPEC_OPTIONS.water : ROOM_FLAT_SPEC_OPTIONS.water}
+                selected={waterFacility}
+                onSelect={setWaterFacility}
+              />
+
+              <SelectorPillGroup
+                label={isHostel ? 'Meals' : 'Floor'}
+                options={isHostel ? HOSTEL_SPEC_OPTIONS.meals : ROOM_FLAT_SPEC_OPTIONS.floor}
+                selected={floorOrMeals}
+                onSelect={setFloorOrMeals}
+              />
+
+              <View style={{ gap: 8 }}>
+                <Text
+                  style={{
+                    fontSize: 11,
+                    fontWeight: '700',
+                    letterSpacing: 0.6,
+                    textTransform: 'uppercase',
+                    color: '#5C5454',
+                  }}>
+                  Facilities &amp; Essentials (Multi-Select)
+                </Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {amenityOptions.map((item) => {
+                    const active = amenities.includes(item);
+                    return (
+                      <Pressable
+                        key={item}
+                        onPress={() => toggleAmenity(item)}
                         style={{
-                          fontSize: 12,
-                          fontWeight: '600',
-                          color: active ? '#FFFFFF' : '#242424',
+                          minHeight: 44,
+                          justifyContent: 'center',
+                          borderRadius: 999,
+                          borderWidth: 1,
+                          borderColor: active ? '#A71930' : '#EADDDD',
+                          backgroundColor: active ? '#A71930' : '#FFFFFF',
+                          paddingHorizontal: 14,
+                          paddingVertical: 8,
                         }}>
-                        {active ? `✓ ${item}` : item}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
+                        <Text
+                          style={{
+                            fontSize: 12,
+                            fontWeight: '600',
+                            color: active ? '#FFFFFF' : '#242424',
+                          }}>
+                          {active ? `✓ ${item}` : item}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
               </View>
             </View>
-          </View>
+          )}
 
           <RentalEssentialsEditor
             category={category}

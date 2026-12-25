@@ -1,9 +1,10 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Image,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   Text,
   TextInput,
@@ -16,6 +17,7 @@ import { HeartIcon } from '@/components/heart-icon';
 import { InstallAppBanner } from '@/components/install-app-banner';
 import { ListingCard } from '@/components/listing-card';
 import { NearMeFilterBar } from '@/components/near-me-filter-bar';
+import { NewListingsBanner } from '@/components/new-listings-banner';
 import { useApiHealth } from '@/lib/api-health';
 import { useListingsCache } from '@/lib/listings-cache';
 import { useSavedListings } from '@/lib/saved-listings';
@@ -45,7 +47,15 @@ export default function HomeScreen() {
   const isCompact = width < 640;
 
   const { apiStatus, status: apiHealthStatus, markOnline, markOfflineIfNotOnline } = useApiHealth();
-  const { upsertListings, refreshGeneration } = useListingsCache();
+  const {
+    upsertListings,
+    refreshGeneration,
+    pendingNewCount,
+    recordFeedSync,
+    dismissNewListingsBanner,
+  } = useListingsCache();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const { savedIds, isSaved } = useSavedListings();
   const { coords: userCoords, radiusKm } = useUserLocation();
   const [savedOnly, setSavedOnly] = useState(false);
@@ -125,6 +135,7 @@ export default function HomeScreen() {
         if (controller.signal.aborted) return;
         setListings(remote);
         upsertListings(remote);
+        recordFeedSync(remote);
         setUsingFallback(false);
         markOnline();
       } catch {
@@ -143,7 +154,31 @@ export default function HomeScreen() {
     return () => {
       controller.abort();
     };
-  }, [activeFilters, wakeupReloadTick, markOnline, markOfflineIfNotOnline, upsertListings]);
+  }, [activeFilters, wakeupReloadTick, markOnline, markOfflineIfNotOnline, recordFeedSync, upsertListings]);
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const remote = await fetchListings(activeFilters);
+      setListings(remote);
+      upsertListings(remote);
+      recordFeedSync(remote);
+      setUsingFallback(false);
+      markOnline();
+    } catch {
+      const fallback = filterSampleListings(activeFilters);
+      setListings(fallback);
+      setUsingFallback(true);
+      markOfflineIfNotOnline();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [activeFilters, markOfflineIfNotOnline, markOnline, recordFeedSync, upsertListings]);
+
+  const handleShowNewListings = useCallback(async () => {
+    await handleRefresh();
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+  }, [handleRefresh]);
 
   const displayedListings = useMemo(
     () => (savedOnly ? listings.filter((item) => isSaved(item.id)) : listings),
@@ -268,8 +303,20 @@ export default function HomeScreen() {
         paddingTop: Platform.OS === 'web' ? insets.top : 0,
       }}>
       <ScrollView
+        ref={scrollRef}
         style={{ flex: 1 }}
+        alwaysBounceVertical
+        overScrollMode="always"
         keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void handleRefresh()}
+            tintColor="#A71930"
+            colors={['#A71930']}
+            progressBackgroundColor="#FFFFFF"
+          />
+        }
         contentContainerStyle={{
           alignItems: 'center',
           paddingHorizontal: 14,
@@ -277,6 +324,12 @@ export default function HomeScreen() {
           paddingBottom: 110,
         }}>
         <View style={{ width: '100%', maxWidth: 896, gap: isMobile ? 14 : 20 }}>
+          <NewListingsBanner
+            count={pendingNewCount}
+            loading={refreshing}
+            onShow={() => void handleShowNewListings()}
+            onDismiss={dismissNewListingsBanner}
+          />
           {/* Hero Banner Card */}
           <View
             style={[
@@ -390,21 +443,30 @@ export default function HomeScreen() {
               alignItems: 'stretch',
               gap: 10,
             }}>
-            <View
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
               style={{
                 flex: isCompact ? undefined : 1,
-                flexDirection: 'row',
+                flexGrow: isCompact ? 0 : 1,
                 borderRadius: 16,
                 borderWidth: 1,
                 borderColor: '#EADDDD',
                 backgroundColor: '#FFFFFF',
+              }}
+              contentContainerStyle={{
+                flexDirection: 'row',
+                flexGrow: 1,
                 padding: 6,
+                gap: 4,
               }}>
               {(
                 [
                   { id: 'all', label: 'All' },
                   { id: 'room_flat', label: 'Room / Flat' },
                   { id: 'hostel', label: 'Hostel' },
+                  { id: 'house', label: 'House' },
+                  { id: 'land', label: 'Land' },
                 ] as const
               ).map((pill) => {
                 const active = category === pill.id;
@@ -414,16 +476,18 @@ export default function HomeScreen() {
                     onPress={() => setCategory(pill.id)}
                     style={{
                       minHeight: 44,
-                      flex: 1,
+                      flexGrow: 1,
                       alignItems: 'center',
                       justifyContent: 'center',
                       borderRadius: 12,
+                      paddingHorizontal: 12,
                       paddingVertical: 8,
                       backgroundColor: active ? '#A71930' : 'transparent',
                     }}>
                     <Text
+                      numberOfLines={1}
                       style={{
-                        fontSize: 14,
+                        fontSize: 13,
                         fontWeight: '600',
                         color: active ? '#FFFFFF' : '#242424',
                       }}>
@@ -432,7 +496,7 @@ export default function HomeScreen() {
                   </Pressable>
                 );
               })}
-            </View>
+            </ScrollView>
 
             <Pressable
               accessibilityRole="button"

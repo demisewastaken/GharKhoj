@@ -4,6 +4,7 @@ import { Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { NearMeFilterBar } from '@/components/near-me-filter-bar';
+import { NewListingsBanner } from '@/components/new-listings-banner';
 import { OsmMap } from '@/components/osm-map';
 import type { MapFocusCoords } from '@/components/osm-map.types';
 import { TempleSkylineBackdrop } from '@/components/temple-skyline-backdrop';
@@ -16,7 +17,7 @@ import {
   fetchListingById,
   fetchListings,
   filterSampleListings,
-  formatCategoryLabel,
+  formatCategoryPurposeBadge,
   getSecondaryAddress,
   type ListingCategory,
   type ListingFilters,
@@ -24,7 +25,7 @@ import {
   SAMPLE_LISTINGS,
   type WalkMinutesOption,
 } from '@/lib/listings';
-import { formatPaisaToNpr } from '@/lib/money';
+import { formatListingPrice } from '@/lib/money';
 
 export default function ExploreMapScreen() {
   const router = useRouter();
@@ -38,7 +39,14 @@ export default function ExploreMapScreen() {
   const paramLng = params.lng ? Number(params.lng) : undefined;
 
   const { apiStatus, status: apiHealthStatus, markOnline, markOfflineIfNotOnline } = useApiHealth();
-  const { upsertListings, refreshGeneration } = useListingsCache();
+  const {
+    upsertListings,
+    refreshGeneration,
+    pendingNewCount,
+    recordFeedSync,
+    dismissNewListingsBanner,
+  } = useListingsCache();
+  const [bannerLoading, setBannerLoading] = useState(false);
   const { coords: userCoords, radiusKm } = useUserLocation();
   const [category, setCategory] = useState<'all' | ListingCategory>('all');
   const [campus, setCampus] = useState<CampusId | undefined>(undefined);
@@ -89,6 +97,7 @@ export default function ExploreMapScreen() {
           setListings(items);
           setUsingFallback(false);
           upsertListings(items);
+          recordFeedSync(items);
           markOnline();
         }
       })
@@ -102,7 +111,23 @@ export default function ExploreMapScreen() {
     return () => {
       controller.abort();
     };
-  }, [filters, wakeupReloadTick, markOnline, markOfflineIfNotOnline, upsertListings]);
+  }, [filters, wakeupReloadTick, markOnline, markOfflineIfNotOnline, recordFeedSync, upsertListings]);
+
+  async function handleShowNewOnMap() {
+    setBannerLoading(true);
+    try {
+      const items = await fetchListings(filters);
+      setListings(items);
+      setUsingFallback(false);
+      upsertListings(items);
+      recordFeedSync(items);
+      markOnline();
+    } catch {
+      // Keep current map markers
+    } finally {
+      setBannerLoading(false);
+    }
+  }
 
   // Ensure a target listing passed via /explore?listingId=... is always present & selected
   useEffect(() => {
@@ -193,6 +218,8 @@ export default function ExploreMapScreen() {
           { id: 'all', label: 'All' },
           { id: 'room_flat', label: 'Room / Flat' },
           { id: 'hostel', label: 'Hostel' },
+          { id: 'house', label: 'House' },
+          { id: 'land', label: 'Land' },
         ] as const
       ).map((opt) => {
         const active = category === opt.id;
@@ -273,6 +300,12 @@ export default function ExploreMapScreen() {
           paddingBottom: 110,
         }}>
         <View style={{ width: '100%', maxWidth: 896, flexGrow: 1, gap: 12 }}>
+          <NewListingsBanner
+            count={pendingNewCount}
+            loading={bannerLoading}
+            onShow={() => void handleShowNewOnMap()}
+            onDismiss={dismissNewListingsBanner}
+          />
           <View
             style={{
               flexDirection: 'row',
@@ -401,7 +434,10 @@ export default function ExploreMapScreen() {
                         paddingVertical: 2,
                       }}>
                       <Text style={{ fontSize: 11, fontWeight: '600', color: '#A71930' }}>
-                        {formatCategoryLabel(selectedListing.category)}
+                        {formatCategoryPurposeBadge(
+                          selectedListing.category,
+                          selectedListing.listingPurpose,
+                        )}
                       </Text>
                     </View>
                     <Text style={{ fontSize: 11, fontWeight: '700', color: '#16A34A' }}>
@@ -425,7 +461,7 @@ export default function ExploreMapScreen() {
                     color: '#A71930',
                     flexShrink: 0,
                   }}>
-                  {formatPaisaToNpr(selectedListing.rentPaisa)}
+                  {formatListingPrice(selectedListing.rentPaisa, selectedListing.listingPurpose)}
                 </Text>
               </View>
 

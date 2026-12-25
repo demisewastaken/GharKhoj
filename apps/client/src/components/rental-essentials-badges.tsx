@@ -101,11 +101,15 @@ export function RentalEssentialsGrid({ listing }: RentalEssentialsGridProps) {
       value: hasBikeParking ? '🏍️ Bike Parking' : 'Street / No Bike Parking',
       active: hasBikeParking,
     },
-    {
-      label: 'Gate Curfew',
-      value: isNoCurfew ? '🔓 No Curfew' : `🕒 Curfew: ${curfewTime}`,
-      active: isNoCurfew,
-    },
+    ...(listing.category !== 'land'
+      ? [
+          {
+            label: 'Gate Curfew',
+            value: isNoCurfew ? '🔓 No Curfew' : `🕒 Curfew: ${curfewTime}`,
+            active: isNoCurfew,
+          },
+        ]
+      : []),
   ];
 
   return (

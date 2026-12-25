@@ -67,7 +67,14 @@ export function getListingImageSource(
     };
   }
 
-  const pool = listing.category === 'hostel' ? HOSTEL_PLACEHOLDERS : ROOM_FLAT_PLACEHOLDERS;
+  const pool =
+    listing.category === 'hostel'
+      ? HOSTEL_PLACEHOLDERS
+      : listing.category === 'house'
+        ? [ROOM_FLAT_PLACEHOLDERS[1], ROOM_FLAT_PLACEHOLDERS[0], ROOM_FLAT_PLACEHOLDERS[2]]
+        : listing.category === 'land'
+          ? [ROOM_FLAT_PLACEHOLDERS[2], ROOM_FLAT_PLACEHOLDERS[1]]
+          : ROOM_FLAT_PLACEHOLDERS;
   // Pin the flagship Pulchowk sunny single room to room-1.jpg
   if (listing.id === '11111111-1111-4111-8111-111111111111') {
     return { source: ROOM_FLAT_PLACEHOLDERS[0], isPlaceholder: true, photoCount: 1 };

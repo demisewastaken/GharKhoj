@@ -18,6 +18,34 @@ export function formatPaisaToNpr(paisa: number | bigint): string {
 }
 
 /**
+ * Formats rent or sale prices appropriately for Nepal real estate:
+ * - Rent: `Rs. 12,500/mo`
+ * - Sale: `Rs. 2.85 Crore`, `Rs. 85 Lakh`, or formatted `Rs.`
+ */
+export function formatListingPrice(
+  paisa: number | bigint,
+  purpose: 'rent' | 'sale' = 'rent',
+): string {
+  if (purpose !== 'sale') {
+    return `${formatPaisaToNpr(paisa)}/mo`;
+  }
+
+  const value = typeof paisa === 'bigint' ? paisa : BigInt(Math.trunc(paisa));
+  const abs = value < 0n ? -value : value;
+  const rupees = Number(abs / 100n);
+
+  if (rupees >= 10_000_000) {
+    const crore = (rupees / 10_000_000).toFixed(2).replace(/\.00$/, '');
+    return `Rs. ${crore} Crore`;
+  }
+  if (rupees >= 100_000) {
+    const lakh = (rupees / 100_000).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+    return `Rs. ${lakh} Lakh`;
+  }
+  return formatPaisaToNpr(paisa);
+}
+
+/**
  * Converts a user-entered NPR integer/decimal string into integer paisa
  * using pure string/integer math (never floating-point arithmetic).
  */

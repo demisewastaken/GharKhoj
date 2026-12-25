@@ -4,8 +4,12 @@ import * as maplibregl from 'maplibre-gl';
 import { type CSSProperties, useEffect, useRef } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 
-import { formatCategoryLabel, getCampusLabel, getSecondaryAddress } from '@/lib/listings';
-import { formatPaisaToNpr } from '@/lib/money';
+import {
+  formatCategoryPurposeBadge,
+  getCampusLabel,
+  getSecondaryAddress,
+} from '@/lib/listings';
+import { formatListingPrice } from '@/lib/money';
 
 import { OSM_MAP_STYLE, type OsmMapProps } from './osm-map.types';
 
@@ -119,15 +123,17 @@ export function OsmMap({
           ? `<div style="font-size:11px;color:#A71930;font-weight:600;margin-top:2px;">~${item.estimatedWalkMinutes} min walk to ${campusLabel}</div>`
           : '';
 
+      const priceDisplay = formatListingPrice(item.rentPaisa, item.listingPurpose);
+
       const popupNode = document.createElement('div');
       popupNode.style.fontFamily = 'sans-serif';
       popupNode.style.color = '#242424';
       popupNode.innerHTML = `
-        <div style="font-size:11px;color:#A71930;font-weight:700;">${formatCategoryLabel(item.category)} · Captured by GPS</div>
+        <div style="font-size:11px;color:#A71930;font-weight:700;">${formatCategoryPurposeBadge(item.category, item.listingPurpose)} · Captured by GPS</div>
         <strong style="color:#242424;">${item.title}</strong><br/>
         <span style="font-size:12px;color:#5C5454;">${secondaryAddr}</span><br/>
         ${walkText}
-        <div style="margin-top:4px;font-weight:700;color:#A71930;">${formatPaisaToNpr(item.rentPaisa)}/mo <span style="color:#5C5454;font-weight:500;">· ${item.maskedPhone}</span></div>
+        <div style="margin-top:4px;font-weight:700;color:#A71930;">${priceDisplay} <span style="color:#5C5454;font-weight:500;">· ${item.maskedPhone}</span></div>
         <button data-detail="1" style="margin-top:8px;min-height:44px;background:#A71930;color:#fff;border:none;border-radius:10px;padding:8px 14px;font-size:12px;font-weight:600;cursor:pointer;width:100%;">View Details</button>
       `;
 
@@ -160,7 +166,7 @@ export function OsmMap({
         ? '0 4px 12px rgba(167, 25, 48, 0.45)'
         : '0 2px 8px rgba(31, 26, 26, 0.25)';
       badgeEl.style.cursor = 'pointer';
-      badgeEl.textContent = `${formatPaisaToNpr(item.rentPaisa)}/mo`;
+      badgeEl.textContent = priceDisplay;
 
       const marker = new maplibregl.Marker({
         element: badgeEl,
