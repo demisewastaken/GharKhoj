@@ -173,6 +173,7 @@ export function ListingCard({
       await openWhatsAppInquiry(contact.phoneE164, {
         title: listing.title,
         price: paisaToWholeNpr(listing.rentPaisa),
+        purpose: listing.listingPurpose,
         city: listing.municipality,
       });
     } catch (err) {
@@ -336,7 +337,9 @@ export function ListingCard({
                   </Text>
                 </View>
               )}
-              <PriceSignalBadge signal={listing.priceSignal} />
+              {listing.listingPurpose !== 'sale' && listing.category !== 'land' && (
+                <PriceSignalBadge signal={listing.priceSignal} />
+              )}
               {listing.isRented && (
                 <View
                   style={{
@@ -348,7 +351,7 @@ export function ListingCard({
                     paddingVertical: 4,
                   }}>
                   <Text style={{ fontSize: 11, fontWeight: '700', color: '#92400E' }}>
-                    Rented Out
+                    {listing.listingPurpose === 'sale' ? 'Sold Out' : 'Rented Out'}
                   </Text>
                 </View>
               )}
@@ -556,7 +559,7 @@ export function ListingCard({
                       paddingVertical: 10,
                     }}>
                     <Text style={{ fontSize: 12, fontWeight: '700', color: '#5C5454' }} numberOfLines={1}>
-                      Already Rented
+                      {listing.listingPurpose === 'sale' ? 'Already Sold' : 'Already Rented'}
                     </Text>
                   </View>
                 ) : !token ? (
@@ -717,7 +720,7 @@ export function ListingCard({
                       paddingVertical: 10,
                     }}>
                     <Text style={{ fontSize: 13, fontWeight: '700', color: '#5C5454' }}>
-                      Already Rented
+                      {listing.listingPurpose === 'sale' ? 'Already Sold' : 'Already Rented'}
                     </Text>
                   </View>
                 ) : !token ? (

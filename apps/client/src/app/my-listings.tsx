@@ -37,7 +37,7 @@ import {
   type WaterSupply,
 } from '@/lib/listings';
 import { useListingsCache } from '@/lib/listings-cache';
-import { formatListingPrice, parseNprToPaisa } from '@/lib/money';
+import { formatListingPrice, validateListingPriceInput } from '@/lib/money';
 import { useSavedListings } from '@/lib/saved-listings';
 
 export default function MyListingsScreen() {
@@ -120,11 +120,16 @@ export default function MyListingsScreen() {
       setEditError('Title must be at least 3 characters.');
       return;
     }
-    const parsedRentPaisa = parseNprToPaisa(editRentNpr);
-    if (!parsedRentPaisa || parsedRentPaisa <= 0) {
-      setEditError('Please enter a valid monthly rent in Rs.');
+    const activeEditPurpose: ListingPurpose =
+      editingListing.category === 'house' || editingListing.category === 'land'
+        ? editPurpose
+        : 'rent';
+    const priceValidation = validateListingPriceInput(editRentNpr, activeEditPurpose);
+    if (!priceValidation.paisa || priceValidation.error) {
+      setEditError(priceValidation.error);
       return;
     }
+    const parsedRentPaisa = priceValidation.paisa;
 
     setSavingEdit(true);
     setEditError(null);
@@ -702,7 +707,11 @@ export default function MyListingsScreen() {
                                   fontWeight: '700',
                                   color: listing.isRented ? '#92400E' : '#15803D',
                                 }}>
-                                {listing.isRented ? 'Rented Out' : 'Available'}
+                                {listing.isRented
+                                  ? listing.listingPurpose === 'sale'
+                                    ? 'Sold Out'
+                                    : 'Rented Out'
+                                  : 'Available'}
                               </Text>
                             </View>
                           </View>
@@ -820,7 +829,11 @@ export default function MyListingsScreen() {
                                     fontWeight: '700',
                                     color: listing.isRented ? '#15803D' : '#92400E',
                                   }}>
-                                  {listing.isRented ? 'Mark as Available' : 'Mark as Rented'}
+                                  {listing.isRented
+                                    ? 'Mark as Available'
+                                    : listing.listingPurpose === 'sale'
+                                      ? 'Mark as Sold'
+                                      : 'Mark as Rented'}
                                 </Text>
                               </Pressable>
 
@@ -1125,6 +1138,11 @@ export default function MyListingsScreen() {
 
               <RentalEssentialsEditor
                 category={editingListing?.category}
+                listingPurpose={
+                  editingListing?.category === 'house' || editingListing?.category === 'land'
+                    ? editPurpose
+                    : 'rent'
+                }
                 waterSupply={editWaterSupply}
                 onChangeWaterSupply={setEditWaterSupply}
                 hasInverter={editHasInverter}

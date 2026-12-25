@@ -85,23 +85,28 @@ export function RentalEssentialsGrid({ listing }: RentalEssentialsGridProps) {
   const { waterBadgeLabel, hasInverter, hasBikeParking, curfewTime, isNoCurfew } =
     resolveRentalEssentials(listing);
 
+  const isLand = listing.category === 'land';
   const items = [
     {
       label: 'Water Supply',
       value: waterBadgeLabel,
       active: true,
     },
+    ...(!isLand
+      ? [
+          {
+            label: 'Power Backup',
+            value: hasInverter ? '⚡ Inverter Backup' : 'Standard Grid Only',
+            active: hasInverter,
+          },
+        ]
+      : []),
     {
-      label: 'Power Backup',
-      value: hasInverter ? '⚡ Inverter Backup' : 'Standard Grid Only',
-      active: hasInverter,
-    },
-    {
-      label: 'Parking',
-      value: hasBikeParking ? '🏍️ Bike Parking' : 'Street / No Bike Parking',
+      label: isLand ? 'Parking / Access' : 'Parking',
+      value: hasBikeParking ? '🏍️ Bike Parking' : isLand ? 'Plot Road Frontage' : 'Street / No Bike Parking',
       active: hasBikeParking,
     },
-    ...(listing.category !== 'land'
+    ...(!isLand
       ? [
           {
             label: 'Gate Curfew',
@@ -111,6 +116,12 @@ export function RentalEssentialsGrid({ listing }: RentalEssentialsGridProps) {
         ]
       : []),
   ];
+
+  const sectionTitle = isLand
+    ? 'Land Utilities & Access'
+    : listing.listingPurpose === 'sale'
+      ? 'Property Features'
+      : 'Rental Essentials';
 
   return (
     <View style={{ gap: 10, borderTopWidth: 1, borderTopColor: '#F0E6E6', paddingTop: 14 }}>
@@ -122,7 +133,7 @@ export function RentalEssentialsGrid({ listing }: RentalEssentialsGridProps) {
           textTransform: 'uppercase',
           color: '#A71930',
         }}>
-        Rental Essentials
+        {sectionTitle}
       </Text>
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>

@@ -3,12 +3,14 @@ import { Pressable, Text, View } from 'react-native';
 import {
   CURFEW_OPTIONS,
   type ListingCategory,
+  type ListingPurpose,
   WATER_SUPPLY_OPTIONS,
   type WaterSupply,
 } from '@/lib/listings';
 
 interface RentalEssentialsEditorProps {
   category?: ListingCategory;
+  listingPurpose?: ListingPurpose;
   waterSupply: WaterSupply;
   onChangeWaterSupply: (value: WaterSupply) => void;
   hasInverter: boolean;
@@ -20,11 +22,12 @@ interface RentalEssentialsEditorProps {
 }
 
 /**
- * Shared tap-friendly pill controls for Nepal Rental Essentials
+ * Shared tap-friendly pill controls for Property / Rental Essentials
  * used across both the live camera Post screen and Owner Edit modal.
  */
 export function RentalEssentialsEditor({
   category = 'room_flat',
+  listingPurpose = 'rent',
   waterSupply,
   onChangeWaterSupply,
   hasInverter,
@@ -35,6 +38,12 @@ export function RentalEssentialsEditor({
   onChangeCurfewTime,
 }: RentalEssentialsEditorProps) {
   const isHostel = category === 'hostel';
+  const isLand = category === 'land';
+  const heading = isLand
+    ? 'Land Utilities & Access'
+    : listingPurpose === 'sale'
+      ? 'Property Features'
+      : 'Nepal Rental Essentials';
 
   return (
     <View
@@ -54,7 +63,7 @@ export function RentalEssentialsEditor({
           textTransform: 'uppercase',
           color: '#A71930',
         }}>
-        Nepal Rental Essentials
+        {heading}
       </Text>
 
       {/* Water Supply */}
@@ -110,30 +119,32 @@ export function RentalEssentialsEditor({
             textTransform: 'uppercase',
             color: '#5C5454',
           }}>
-          Power &amp; Parking
+          {isLand ? 'Road & Parking Access' : 'Power & Parking'}
         </Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <Pressable
-            onPress={onToggleInverter}
-            style={{
-              minHeight: 42,
-              justifyContent: 'center',
-              borderRadius: 999,
-              borderWidth: 1,
-              borderColor: hasInverter ? '#A71930' : '#EADDDD',
-              backgroundColor: hasInverter ? '#A71930' : '#FFFFFF',
-              paddingHorizontal: 14,
-              paddingVertical: 8,
-            }}>
-            <Text
+          {!isLand && (
+            <Pressable
+              onPress={onToggleInverter}
               style={{
-                fontSize: 12,
-                fontWeight: '600',
-                color: hasInverter ? '#FFFFFF' : '#242424',
+                minHeight: 42,
+                justifyContent: 'center',
+                borderRadius: 999,
+                borderWidth: 1,
+                borderColor: hasInverter ? '#A71930' : '#EADDDD',
+                backgroundColor: hasInverter ? '#A71930' : '#FFFFFF',
+                paddingHorizontal: 14,
+                paddingVertical: 8,
               }}>
-              {hasInverter ? '✓ ⚡ Inverter / Solar' : '⚡ Inverter / Solar'}
-            </Text>
-          </Pressable>
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontWeight: '600',
+                  color: hasInverter ? '#FFFFFF' : '#242424',
+                }}>
+                {hasInverter ? '✓ ⚡ Inverter / Solar' : '⚡ Inverter / Solar'}
+              </Text>
+            </Pressable>
+          )}
 
           <Pressable
             onPress={onToggleBikeParking}

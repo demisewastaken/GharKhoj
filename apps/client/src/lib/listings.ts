@@ -158,11 +158,6 @@ export interface CreateListingInput {
   curfewTime?: string | null;
 }
 
-export interface CallOwnerResult {
-  dialUri: string;
-  maskedPhone: string;
-}
-
 export interface ListingContactResult {
   listingId: string;
   ownerName: string | null;
@@ -1130,24 +1125,6 @@ export async function createListing(
     throw new Error(errBody.message ?? errBody.error ?? `Upload failed (${response.status})`);
   }
   return (await response.json()) as RoomListing;
-}
-
-export async function requestOwnerCall(
-  token: string,
-  listingId: string,
-): Promise<CallOwnerResult> {
-  const response = await fetch(`${API_BASE_URL}/api/v1/listings/${listingId}/call`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
-  handleAuthResponseStatus(response.status);
-  if (!response.ok) {
-    const errBody = (await response.json().catch(() => ({}))) as { error?: string };
-    throw new Error(errBody.error ?? `Call request failed (${response.status})`);
-  }
-  return (await response.json()) as CallOwnerResult;
 }
 
 export async function deleteListing(token: string, listingId: string): Promise<void> {

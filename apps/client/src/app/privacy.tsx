@@ -35,7 +35,7 @@ export default function PrivacyPolicyScreen() {
             padding: isMobile ? 20 : 32,
           }}>
           <Pressable
-            onPress={() => router.back()}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/login'))}
             style={{
               minHeight: 44,
               alignSelf: 'flex-start',

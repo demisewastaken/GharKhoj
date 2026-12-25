@@ -9,6 +9,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CameraCapture } from '@/components/camera-capture';
+import { InstallAppBanner } from '@/components/install-app-banner';
 import { TempleSkylineBackdrop } from '@/components/temple-skyline-backdrop';
 
 function ShieldPhoneBadge() {
@@ -117,7 +118,7 @@ export default function CaptureScreen() {
                 fontWeight: '800',
                 color: '#242424',
               }}>
-              Post Verified Room or Hostel
+              Post Verified Property
             </Text>
             <Text
               style={{
@@ -131,6 +132,8 @@ export default function CaptureScreen() {
               at shutter time.
             </Text>
           </View>
+
+          {Platform.OS === 'web' && <InstallAppBanner variant="compact" />}
 
           <CameraCapture />
         </View>

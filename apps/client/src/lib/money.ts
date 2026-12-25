@@ -45,13 +45,19 @@ export function formatListingPrice(
   return formatPaisaToNpr(paisa);
 }
 
+export const MAX_LISTING_PRICE_NPR = 500_000_000;
+export const MAX_LISTING_PRICE_PAISA = MAX_LISTING_PRICE_NPR * 100;
+
 /**
  * Converts a user-entered NPR integer/decimal string into integer paisa
- * using pure string/integer math (never floating-point arithmetic).
+ * using pure integer math, stripping commas, spaces, and optional `Rs.`/`NPR` prefixes.
  */
 export function parseNprToPaisa(input: string): number | null {
-  const trimmed = input.trim().replace(/,/g, '');
-  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(trimmed);
+  const cleaned = input
+    .trim()
+    .replace(/^(?:rs\.?|npr)\s*/i, '')
+    .replace(/[\s,]+/g, '');
+  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(cleaned);
   if (!match) {
     return null;
   }
@@ -63,4 +69,30 @@ export function parseNprToPaisa(input: string): number | null {
     return null;
   }
   return total;
+}
+
+/**
+ * Validates and parses a user-entered NPR price string for Rent or Sale listings.
+ */
+export function validateListingPriceInput(
+  input: string,
+  purpose: 'rent' | 'sale' = 'rent',
+): { paisa: number | null; error: string | null } {
+  const paisa = parseNprToPaisa(input);
+  if (paisa === null || paisa <= 0) {
+    return {
+      paisa: null,
+      error:
+        purpose === 'sale'
+          ? 'Enter a valid asking price in NPR (e.g. 28500000).'
+          : 'Enter a valid monthly rent in NPR (e.g. 8500).',
+    };
+  }
+  if (paisa > MAX_LISTING_PRICE_PAISA) {
+    return {
+      paisa: null,
+      error: 'Price exceeds maximum limit of Rs. 50 Crore (500,000,000 NPR).',
+    };
+  }
+  return { paisa, error: null };
 }

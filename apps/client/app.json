@@ -15,8 +15,7 @@
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.ACCESS_FINE_LOCATION",
-        "android.permission.ACCESS_COARSE_LOCATION",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.ACCESS_COARSE_LOCATION"
       ],
       "adaptiveIcon": {
         "backgroundColor": "#FFF5F5",
@@ -48,7 +47,8 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow GharKhoj to capture live room verification photos."
+          "cameraPermission": "Allow GharKhoj to capture live room verification photos.",
+          "recordAudioAndroid": false
         }
       ],
       [

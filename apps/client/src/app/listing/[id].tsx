@@ -434,6 +434,7 @@ export default function ListingDetailScreen() {
       await openWhatsAppInquiry(contact.phoneE164, {
         title: listing.title,
         price: paisaToWholeNpr(listing.rentPaisa),
+        purpose: listing.listingPurpose,
         city: listing.municipality,
       });
     } catch (err) {
@@ -449,6 +450,7 @@ export default function ListingDetailScreen() {
         id: listing.id,
         title: listing.title,
         price: paisaToWholeNpr(listing.rentPaisa),
+        purpose: listing.listingPurpose,
         city: listing.municipality,
       });
       if (status === 'copied') {
@@ -966,7 +968,9 @@ export default function ListingDetailScreen() {
                   </Text>
                 </View>
               )}
-              <PriceSignalBadge signal={listing.priceSignal} />
+              {listing.listingPurpose !== 'sale' && listing.category !== 'land' && (
+                <PriceSignalBadge signal={listing.priceSignal} />
+              )}
               {listing.isRented && (
                 <View
                   style={{
@@ -978,7 +982,7 @@ export default function ListingDetailScreen() {
                     paddingVertical: 4,
                   }}>
                   <Text style={{ fontSize: 12, fontWeight: '700', color: '#92400E' }}>
-                    Rented Out
+                    {listing.listingPurpose === 'sale' ? 'Sold Out' : 'Rented Out'}
                   </Text>
                 </View>
               )}
@@ -1109,7 +1113,13 @@ export default function ListingDetailScreen() {
                     textTransform: 'uppercase',
                     color: '#A71930',
                   }}>
-                  Room &amp; Facility Specifications
+                  {listing.category === 'house'
+                    ? 'House Specifications'
+                    : isHostel
+                      ? 'Hostel Specifications'
+                      : listing.category === 'land'
+                        ? 'Plot & Property Notes'
+                        : 'Room & Facility Specifications'}
                 </Text>
 
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
@@ -1175,7 +1185,9 @@ export default function ListingDetailScreen() {
                         textTransform: 'uppercase',
                         color: '#5C5454',
                       }}>
-                      House Rules &amp; Utility Notes
+                      {listing.category === 'land' || listing.listingPurpose === 'sale'
+                        ? 'Notes & Terms'
+                        : 'House Rules & Utility Notes'}
                     </Text>
                     <Text style={{ marginTop: 4, fontSize: 14, lineHeight: 20, color: '#242424' }}>
                       {details.houseRules}
@@ -1272,7 +1284,7 @@ export default function ListingDetailScreen() {
                   paddingVertical: 12,
                 }}>
                 <Text style={{ fontSize: 14, fontWeight: '700', color: '#5C5454' }}>
-                  Already Rented
+                  {listing.listingPurpose === 'sale' ? 'Already Sold' : 'Already Rented'}
                 </Text>
               </View>
             ) : !token ? (

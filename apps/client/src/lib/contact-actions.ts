@@ -1,15 +1,19 @@
 import { Linking, Platform, Share } from 'react-native';
 
+import { formatListingPrice } from '@/lib/money';
+
 export interface ShareableListingSummary {
   id: string;
   title: string;
   price: number;
+  purpose?: 'rent' | 'sale';
   city?: string;
 }
 
 export interface InquiryListingSummary {
   title: string;
   price: number;
+  purpose?: 'rent' | 'sale';
   city?: string;
 }
 
@@ -48,8 +52,8 @@ export async function openWhatsAppInquiry(
     throw new Error('Owner WhatsApp number is unavailable.');
   }
 
-  const formattedPrice = listing.price.toLocaleString();
-  const message = `Namaste! I found your listing '${listing.title}' (Rs. ${formattedPrice}/mo) on GharKhoj. Is it still available?`;
+  const priceText = formatListingPrice(BigInt(listing.price) * 100n, listing.purpose ?? 'rent');
+  const message = `Namaste! I found your listing '${listing.title}' (${priceText}) on GharKhoj. Is it still available?`;
   const url = `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 
   try {
@@ -66,8 +70,8 @@ export async function shareListing(
   listing: ShareableListingSummary,
 ): Promise<'shared' | 'copied' | 'cancelled'> {
   const url = `https://gharkhoj-client.vercel.app/listing/${encodeURIComponent(listing.id)}`;
-  const formattedPrice = listing.price.toLocaleString();
-  const shareText = `${listing.title} — Rs. ${formattedPrice}/mo${listing.city ? ` in ${listing.city}` : ''} on GharKhoj`;
+  const priceText = formatListingPrice(BigInt(listing.price) * 100n, listing.purpose ?? 'rent');
+  const shareText = `${listing.title} — ${priceText}${listing.city ? ` in ${listing.city}` : ''} on GharKhoj`;
 
   if (Platform.OS !== 'web') {
     const result = await Share.share({

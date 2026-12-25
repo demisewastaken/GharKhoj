@@ -18,7 +18,7 @@ import {
   type WaterSupply,
 } from '@/lib/listings';
 import { useListingsCache } from '@/lib/listings-cache';
-import { parseNprToPaisa } from '@/lib/money';
+import { validateListingPriceInput } from '@/lib/money';
 
 const MAX_PHOTOS = 5;
 
@@ -144,6 +144,7 @@ export function CameraCapture() {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [priceFieldError, setPriceFieldError] = useState(false);
 
   const cameraRef = useRef<CameraView | null>(null);
   const autoGpsAttemptedRef = useRef(false);
@@ -562,12 +563,17 @@ export function CameraCapture() {
       return;
     }
     setSubmitError(null);
+    setPriceFieldError(false);
 
-    const rentPaisa = parseNprToPaisa(rentNpr);
-    if (rentPaisa === null || rentPaisa <= 0) {
-      setSubmitError('Enter a valid monthly rent in NPR (e.g. 8500).');
+    const activePurpose: ListingPurpose =
+      category === 'house' || category === 'land' ? listingPurpose : 'rent';
+    const priceValidation = validateListingPriceInput(rentNpr, activePurpose);
+    if (!priceValidation.paisa || priceValidation.error) {
+      setPriceFieldError(true);
+      setSubmitError(priceValidation.error);
       return;
     }
+    const rentPaisa = priceValidation.paisa;
     if (title.trim().length < 3) {
       setSubmitError('Title must be at least 3 characters.');
       return;
@@ -1013,9 +1019,13 @@ export function CameraCapture() {
               value={title}
               onChangeText={setTitle}
               placeholder={
-                isHostel
-                  ? 'e.g., Kamalpokhari Scholar Boys Hostel'
-                  : 'e.g., Sunny Single Room with Attached Bathroom'
+                category === 'land'
+                  ? 'e.g., Residential Corner Plot in Suryabinayak'
+                  : category === 'house'
+                    ? 'e.g., 2.5-Storey Modern House in Imadol'
+                    : isHostel
+                      ? 'e.g., Kamalpokhari Scholar Boys Hostel'
+                      : 'e.g., Sunny Single Room with Attached Bathroom'
               }
               placeholderTextColor="#8E8484"
               style={{
@@ -1085,7 +1095,11 @@ export function CameraCapture() {
             <TextInput
               value={secondaryAddress}
               onChangeText={setSecondaryAddress}
-              placeholder="e.g., Near Pulchowk Campus Gate, Ward 3, House #12"
+              placeholder={
+                category === 'land' || category === 'house'
+                  ? 'e.g., Near Suryabinayak Chowk, Ward 6'
+                  : 'e.g., Near Pulchowk Campus Gate, Ward 3, House #12'
+              }
               placeholderTextColor="#8E8484"
               style={{
                 fontSize: 16,
@@ -1116,7 +1130,12 @@ export function CameraCapture() {
             </Text>
             <TextInput
               value={rentNpr}
-              onChangeText={setRentNpr}
+              onChangeText={(next) => {
+                setRentNpr(next);
+                if (priceFieldError) {
+                  setPriceFieldError(false);
+                }
+              }}
               keyboardType="numeric"
               placeholder={
                 (category === 'house' || category === 'land') && listingPurpose === 'sale'
@@ -1128,9 +1147,9 @@ export function CameraCapture() {
                 fontSize: 16,
                 minHeight: 44,
                 borderRadius: 12,
-                borderWidth: 1,
-                borderColor: '#EADDDD',
-                backgroundColor: '#FFFFFF',
+                borderWidth: priceFieldError ? 1.5 : 1,
+                borderColor: priceFieldError ? '#D64550' : '#EADDDD',
+                backgroundColor: priceFieldError ? '#FEF2F2' : '#FFFFFF',
                 paddingHorizontal: 14,
                 paddingVertical: 10,
                 color: '#242424',
@@ -1238,6 +1257,9 @@ export function CameraCapture() {
 
           <RentalEssentialsEditor
             category={category}
+            listingPurpose={
+              category === 'house' || category === 'land' ? listingPurpose : 'rent'
+            }
             waterSupply={waterSupply}
             onChangeWaterSupply={setWaterSupply}
             hasInverter={hasInverter}
@@ -1264,7 +1286,15 @@ export function CameraCapture() {
               onChangeText={setDescription}
               multiline
               numberOfLines={3}
-              placeholder="e.g., Bright room with terrace access, quiet study neighborhood"
+              placeholder={
+                category === 'land'
+                  ? 'e.g., Flat residential plot, south-facing, clear boundary, wide road access'
+                  : category === 'house'
+                    ? 'e.g., 2.5-storey modern home with terrace, parking, and sunny rooms'
+                    : isHostel
+                      ? 'e.g., Twin-sharing rooms with 3 meals, fiber Wi-Fi, and study desks'
+                      : 'e.g., Bright room with terrace access, quiet study neighborhood'
+              }
               placeholderTextColor="#8E8484"
               style={{
                 fontSize: 16,
@@ -1290,14 +1320,20 @@ export function CameraCapture() {
                 textTransform: 'uppercase',
                 color: '#5C5454',
               }}>
-              Additional Notes / House Rules (Optional)
+              {category === 'land' || listingPurpose === 'sale'
+                ? 'Additional Notes / Terms (Optional)'
+                : 'Additional Notes / House Rules (Optional)'}
             </Text>
             <TextInput
               value={houseRules}
               onChangeText={setHouseRules}
               multiline
               numberOfLines={2}
-              placeholder="e.g., Gate closes at 10 PM, electricity by sub-meter, 1 month deposit"
+              placeholder={
+                category === 'land' || listingPurpose === 'sale'
+                  ? 'e.g., Clear Lalpurja, negotiable price, immediate handover'
+                  : 'e.g., Gate closes at 10 PM, electricity by sub-meter, 1 month deposit'
+              }
               placeholderTextColor="#8E8484"
               style={{
                 fontSize: 16,
